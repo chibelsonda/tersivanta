@@ -1,0 +1,4 @@
+{
+  "ConnectionStrings": { "Default": "Host=localhost;Port=5432;Database=tersivanta_dev;Username=postgres;Password=replace-me" },
+  "Jwt": { "Issuer": "Tersivanta.Api", "Audience": "Tersivanta.Web" }
+}

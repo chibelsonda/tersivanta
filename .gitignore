@@ -1,0 +1,9 @@
+node_modules/
+dist/
+coverage/
+*.local
+backend/bin/
+backend/obj/
+backend/appsettings.Development.json
+backend/storage/
+.env

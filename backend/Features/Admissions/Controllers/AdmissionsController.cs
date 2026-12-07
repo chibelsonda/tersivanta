@@ -1,0 +1,86 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using FluentValidation;
+using Tersivanta.Api.Common.Validation;
+using Tersivanta.Api.Common.Api;
+using Tersivanta.Api.Features.Admissions.Requests;
+using Tersivanta.Api.Features.Admissions.Responses;
+using Tersivanta.Api.Features.Admissions.Services;
+
+namespace Tersivanta.Api.Features.Admissions.Controllers;
+
+[ApiController, Authorize, Route("api/v1/admissions")]
+public sealed class AdmissionsController(AdmissionService service) : BaseApiController
+{
+    [HttpGet]
+    [ProducesResponseType<ApiResponse<PagedResponse<AdmissionListItemResponse>>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> List([FromQuery] int page = 1, [FromQuery] int pageSize = 25, CancellationToken cancellationToken = default) => OkResponse(await service.ListAsync(User, page, pageSize, cancellationToken));
+
+    [HttpGet("{publicId:guid}")]
+    [ProducesResponseType<ApiResponse<AdmissionDetailResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Get(Guid publicId, CancellationToken cancellationToken)
+    {
+        var result = await service.GetAsync(User, publicId, cancellationToken);
+        return result is null ? NotFoundResponse<object>("Admission application not found.") : OkResponse(result);
+    }
+
+    [HttpPost("{publicId:guid}/requirements/{requirementPublicId:guid}/verify")]
+    [ProducesResponseType<ApiResponse<AdmissionDetailResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> VerifyRequirement(Guid publicId, Guid requirementPublicId, CancellationToken cancellationToken) => OkResponse(await service.VerifyRequirementAsync(User, publicId, requirementPublicId, cancellationToken), "Requirement verified.");
+
+    [HttpPost("{publicId:guid}/decision")]
+    [ProducesResponseType<ApiResponse<AdmissionDetailResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Decide(Guid publicId, DecideAdmissionRequest request, IValidator<DecideAdmissionRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return OkResponse(await service.DecideAsync(User, publicId, request, cancellationToken), "Admission decision recorded.");
+    }
+
+    [HttpPost("{publicId:guid}/documents")]
+    [ProducesResponseType<ApiResponse<AdmissionDetailResponse>>(StatusCodes.Status201Created)]
+    public async Task<IActionResult> CreateDocument(Guid publicId, CreateAdmissionDocumentRequest request, IValidator<CreateAdmissionDocumentRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return CreatedResponse(await service.CreateDocumentAsync(User, publicId, request, cancellationToken), "Admission document recorded.");
+    }
+
+    [HttpPost("{publicId:guid}/documents/{documentPublicId:guid}/status")]
+    [ProducesResponseType<ApiResponse<AdmissionDetailResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateDocument(Guid publicId, Guid documentPublicId, UpdateAdmissionDocumentRequest request, IValidator<UpdateAdmissionDocumentRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return OkResponse(await service.UpdateDocumentAsync(User, publicId, documentPublicId, request, cancellationToken), "Admission document updated.");
+    }
+
+    [HttpPost("{publicId:guid}/exams")]
+    [ProducesResponseType<ApiResponse<AdmissionDetailResponse>>(StatusCodes.Status201Created)]
+    public async Task<IActionResult> ScheduleExam(Guid publicId, CreateAdmissionExamRequest request, IValidator<CreateAdmissionExamRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return CreatedResponse(await service.ScheduleExamAsync(User, publicId, request, cancellationToken), "Admission exam scheduled.");
+    }
+
+    [HttpPost("{publicId:guid}/exams/{examPublicId:guid}/result")]
+    [ProducesResponseType<ApiResponse<AdmissionDetailResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> RecordExamResult(Guid publicId, Guid examPublicId, RecordAdmissionExamResultRequest request, IValidator<RecordAdmissionExamResultRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return OkResponse(await service.RecordExamResultAsync(User, publicId, examPublicId, request, cancellationToken), "Admission exam result recorded.");
+    }
+
+    [HttpPost("{publicId:guid}/interviews")]
+    [ProducesResponseType<ApiResponse<AdmissionDetailResponse>>(StatusCodes.Status201Created)]
+    public async Task<IActionResult> ScheduleInterview(Guid publicId, CreateAdmissionInterviewRequest request, IValidator<CreateAdmissionInterviewRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return CreatedResponse(await service.ScheduleInterviewAsync(User, publicId, request, cancellationToken), "Admission interview scheduled.");
+    }
+
+    [HttpPost("{publicId:guid}/interviews/{interviewPublicId:guid}/result")]
+    [ProducesResponseType<ApiResponse<AdmissionDetailResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> RecordInterviewResult(Guid publicId, Guid interviewPublicId, RecordAdmissionInterviewResultRequest request, IValidator<RecordAdmissionInterviewResultRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return OkResponse(await service.RecordInterviewResultAsync(User, publicId, interviewPublicId, request, cancellationToken), "Admission interview result recorded.");
+    }
+}
