@@ -7,7 +7,12 @@ import {
   LoadingBlock,
   SuccessStrip,
 } from "@/shared/components/AsyncState";
-import { Button, Input, Select } from "@/shared/components/FormControls";
+import {
+  Button,
+  Input,
+  Select,
+  Textarea,
+} from "@/shared/components/FormControls";
 import { PageHeading } from "@/shared/components/PageHeading";
 import { date } from "@/shared/utils/format";
 
@@ -17,6 +22,13 @@ export default function AdministrationPage() {
   const client = useQueryClient();
   const [drafts, setDrafts] = useState<Record<string, UserDraft>>({});
   const [success, setSuccess] = useState("");
+  const [provisionCsv, setProvisionCsv] = useState(
+    "email,display name,role,temporary password\n",
+  );
+  const [provisionResult, setProvisionResult] = useState<{
+    created: number;
+    skipped: string[];
+  } | null>(null);
   const [mfaCode, setMfaCode] = useState("");
   const [mfaSetup, setMfaSetup] = useState<{
     secret: string;
@@ -32,6 +44,25 @@ export default function AdministrationPage() {
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ["administration-overview"] });
       setSuccess("User access updated and recorded in the audit log.");
+    },
+  });
+  const provisionMutation = useMutation({
+    mutationFn: api.provisionUsers,
+    onSuccess: async (result) => {
+      await client.invalidateQueries({ queryKey: ["administration-overview"] });
+      setProvisionCsv("email,display name,role,temporary password\n");
+      setProvisionResult({
+        created: result.created.length,
+        skipped: result.skipped,
+      });
+      setSuccess(`${result.created.length} user account(s) provisioned.`);
+    },
+  });
+  const mfaPolicyMutation = useMutation({
+    mutationFn: api.updateMfaPolicy,
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ["administration-overview"] });
+      setSuccess("Mandatory MFA policy updated.");
     },
   });
   const mfaQuery = useQuery({
@@ -53,7 +84,11 @@ export default function AdministrationPage() {
       await mfaQuery.refetch();
     },
   });
-  const error = query.error ?? updateMutation.error;
+  const error =
+    query.error ??
+    updateMutation.error ??
+    provisionMutation.error ??
+    mfaPolicyMutation.error;
 
   function getDraft(user: AdministrationOverview["users"][number]): UserDraft {
     return (
@@ -93,6 +128,8 @@ export default function AdministrationPage() {
           onRetry={() => {
             void query.refetch();
             updateMutation.reset();
+            provisionMutation.reset();
+            mfaPolicyMutation.reset();
           }}
         />
       )}
@@ -123,6 +160,9 @@ export default function AdministrationPage() {
                       </strong>
                       <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">
                         {user.email}
+                      </span>
+                      <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">
+                        MFA: {user.mfaEnabled ? "Enrolled" : "Not enrolled"}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-3">
@@ -210,6 +250,47 @@ export default function AdministrationPage() {
       <section className="panel mt-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
+            <p className="eyebrow">USER PROVISIONING / IMPORT</p>
+            <h2>Create accounts in bulk</h2>
+            <p className="mt-1 max-w-3xl text-sm text-slate-500 dark:text-slate-400">
+              Paste CSV rows using email, display name, role and a temporary
+              password. Passwords are hashed immediately and never returned.
+            </p>
+          </div>
+          <UserCog size={18} />
+        </div>
+        <Textarea
+          className="mt-4 block min-h-32 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+          value={provisionCsv}
+          onChange={(event) => setProvisionCsv(event.target.value)}
+          aria-label="User provisioning CSV"
+        />
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Button
+            className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={provisionMutation.isPending || !provisionCsv.trim()}
+            onClick={() => void provisionMutation.mutateAsync(provisionCsv)}
+          >
+            Provision users
+          </Button>
+          {provisionResult && (
+            <span className="text-xs text-slate-600 dark:text-slate-300">
+              Created {provisionResult.created}; skipped{" "}
+              {provisionResult.skipped.length}.
+            </span>
+          )}
+        </div>
+        {provisionResult?.skipped.length ? (
+          <ul className="mt-3 space-y-1 text-xs text-amber-700 dark:text-amber-300">
+            {provisionResult.skipped.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
+      <section className="panel mt-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
             <p className="eyebrow">SECURITY</p>
             <h2>Multi-factor authentication</h2>
             <p className="mt-1 max-w-2xl text-sm text-slate-500 dark:text-slate-400">
@@ -219,6 +300,37 @@ export default function AdministrationPage() {
           </div>
           <ShieldCheck size={18} />
         </div>
+        {query.data && (
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+            <div>
+              <strong className="block text-sm text-slate-800 dark:text-slate-100">
+                Mandatory MFA policy
+              </strong>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                {query.data.mfaPolicy.required
+                  ? "Enabled for this institution"
+                  : `${query.data.mfaPolicy.activeUsersWithoutMfa} active user(s) still need enrollment`}
+              </span>
+            </div>
+            <Button
+              className="rounded-lg border border-indigo-200 px-3 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-indigo-900 dark:text-indigo-300 dark:hover:bg-indigo-950"
+              disabled={
+                mfaPolicyMutation.isPending ||
+                (!query.data.mfaPolicy.required &&
+                  query.data.mfaPolicy.activeUsersWithoutMfa > 0)
+              }
+              onClick={() =>
+                void mfaPolicyMutation.mutateAsync(
+                  !query.data.mfaPolicy.required,
+                )
+              }
+            >
+              {query.data.mfaPolicy.required
+                ? "Disable mandatory MFA"
+                : "Enable mandatory MFA"}
+            </Button>
+          </div>
+        )}
         {mfaQuery.isLoading ? (
           <p className="mt-5 text-sm text-slate-500">
             Loading security status…

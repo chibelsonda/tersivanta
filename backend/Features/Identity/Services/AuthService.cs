@@ -27,14 +27,14 @@ public sealed class AuthService(AppDbContext db, IConfiguration configuration, I
 
     public async Task<LoginResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken)
     {
-        var user = await db.Users.SingleOrDefaultAsync(item => item.Email == request.Email.Trim().ToLowerInvariant() && item.IsActive, cancellationToken);
+        var user = await db.Users.Include(item => item.Institution).SingleOrDefaultAsync(item => item.Email == request.Email.Trim().ToLowerInvariant() && item.IsActive, cancellationToken);
         var hasher = new PasswordHasher<User>();
         if (user is null || hasher.VerifyHashedPassword(user, user.PasswordHash, request.Password) == PasswordVerificationResult.Failed)
         {
             throw new UnauthorizedAccessException("The email or password is incorrect.");
         }
 
-        if (user.MfaEnabled && (string.IsNullOrWhiteSpace(request.MfaCode) || !IsValidTotp(user, request.MfaCode)))
+        if ((user.MfaEnabled || user.Institution?.RequireMfa == true) && (string.IsNullOrWhiteSpace(request.MfaCode) || !IsValidTotp(user, request.MfaCode)))
         {
             throw new MfaRequiredException("A valid authenticator code is required to sign in.");
         }

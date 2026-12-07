@@ -11,6 +11,7 @@ public sealed class Institution : EntityBase
 {
     public required string Name { get; set; }
     public string Type { get; set; } = "Private University";
+    public bool RequireMfa { get; set; }
     public ICollection<Campus> Campuses { get; set; } = [];
 }
 

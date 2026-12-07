@@ -23,4 +23,16 @@ public sealed class AdministrationController(AdministrationService service) : Ba
         await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
         return OkResponse(await service.UpdateUserAccessAsync(User, publicId, request, cancellationToken), "User access updated.");
     }
+
+    [HttpPost("users/provision")]
+    [ProducesResponseType<ApiResponse<ProvisionUsersResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ProvisionUsers(ProvisionUsersRequest request, IValidator<ProvisionUsersRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return OkResponse(await service.ProvisionUsersAsync(User, request, cancellationToken), "User provisioning completed.");
+    }
+
+    [HttpPost("security/mfa-policy")]
+    [ProducesResponseType<ApiResponse<MfaPolicyResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateMfaPolicy(UpdateMfaPolicyRequest request, CancellationToken cancellationToken) => OkResponse(await service.UpdateMfaPolicyAsync(User, request, cancellationToken), "MFA policy updated.");
 }

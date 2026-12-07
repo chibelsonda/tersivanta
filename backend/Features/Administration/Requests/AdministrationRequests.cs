@@ -25,3 +25,15 @@ public sealed class UpdateUserAccessRequestValidator : AbstractValidator<UpdateU
             .WithMessage("Select a supported institution role.");
     }
 }
+
+public sealed record ProvisionUsersRequest(string Csv);
+
+public sealed class ProvisionUsersRequestValidator : AbstractValidator<ProvisionUsersRequest>
+{
+    public ProvisionUsersRequestValidator()
+    {
+        RuleFor(request => request.Csv).NotEmpty().MaximumLength(50000);
+    }
+}
+
+public sealed record UpdateMfaPolicyRequest(bool Required);

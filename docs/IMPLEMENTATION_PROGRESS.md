@@ -36,7 +36,8 @@
 - Added registrar-generated official document artifacts with scoped, envelope-wrapped base64 downloads, issuance metadata and idempotent download availability through the `RegistrarDocumentDownloads` migration.
 - Added graduation approval requests with eligibility gating, registrar/admin approve/reject decisions, institution-scoped reviewer linkage and connected workspace actions through the `GraduationApprovalWorkflow` migration.
 - Added institution-scoped service announcements with draft/publish lifecycle, audience and expiry validation, and connected announcement management in the service desk through the `ServiceAnnouncements` migration.
+- Added admin bulk CSV user provisioning with hashed temporary passwords, audit events, MFA enrollment visibility, and an institution-wide mandatory-MFA toggle guarded against unenrolled active accounts through the `AdministrationProvisioningAndMfaPolicy` migration.
 
 ## Remaining
 
-Admin user provisioning/imports, mandatory-MFA policy and production hardening remain phased work. See `FEATURE_MATRIX.md` for exact coverage.
+Added production startup CORS configuration requirements and a global API-envelope rate limiter; production email delivery and broader audit coverage remain deployment hardening work.

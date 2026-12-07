@@ -1,9 +1,12 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using FluentValidation;
 using System.Text;
+using System.Threading.RateLimiting;
 using Tersivanta.Api.Data;
+using Tersivanta.Api.Common.Api;
 using Tersivanta.Api.Data.Seeding;
 using Tersivanta.Api.Middleware;
 
@@ -14,6 +17,25 @@ builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddHealthChecks();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 120,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true,
+            }));
+    options.OnRejected = async (context, _) =>
+    {
+        context.HttpContext.Response.ContentType = "application/json";
+        await context.HttpContext.Response.WriteAsJsonAsync(ApiResponse.Fail("Too many requests. Try again later.", new ApiError("RATE_LIMITED", context.HttpContext.TraceIdentifier)), context.HttpContext.RequestAborted);
+    };
+});
 var signingKey = builder.Configuration["TERSIVANTA_JWT_SIGNING_KEY"]
     ?? (builder.Environment.IsDevelopment() ? "tersivanta-development-signing-key-change-me-32-chars" : throw new InvalidOperationException("TERSIVANTA_JWT_SIGNING_KEY must be configured outside development."));
 builder.Services.AddAuthentication("Bearer").AddJwtBearer(options =>
@@ -52,8 +74,25 @@ builder.Services.AddScoped<Tersivanta.Api.Features.Reports.Services.ReportServic
 builder.Services.AddScoped<Tersivanta.Api.Features.Administration.Services.AdministrationService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Identity.Services.AuthService>();
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddCors(options => options.AddPolicy("frontend", policy => policy
-    .AllowAnyHeader().AllowAnyMethod().AllowCredentials().SetIsOriginAllowed(origin => origin.Contains("localhost"))));
+var configuredOrigins = builder.Configuration["TERSIVANTA_ALLOWED_ORIGINS"]?
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
+if (configuredOrigins.Length == 0 && !builder.Environment.IsDevelopment())
+{
+    throw new InvalidOperationException("TERSIVANTA_ALLOWED_ORIGINS must be configured outside development.");
+}
+
+builder.Services.AddCors(options => options.AddPolicy("frontend", policy =>
+{
+    policy.AllowAnyHeader().AllowAnyMethod().AllowCredentials();
+    if (configuredOrigins.Length > 0)
+    {
+        policy.WithOrigins(configuredOrigins);
+    }
+    else
+    {
+        policy.SetIsOriginAllowed(origin => Uri.TryCreate(origin, UriKind.Absolute, out var uri) && uri.Host is "localhost" or "127.0.0.1");
+    }
+}));
 
 var app = builder.Build();
 if (app.Environment.IsDevelopment())
@@ -67,6 +106,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("frontend");
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseMiddleware<ExceptionHandlingMiddleware>();

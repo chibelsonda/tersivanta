@@ -540,6 +540,7 @@ export type AdministrationOverview = {
     email: string;
     role: string;
     isActive: boolean;
+    mfaEnabled: boolean;
   }[];
   auditEvents: {
     publicId: string;
@@ -550,6 +551,7 @@ export type AdministrationOverview = {
     actor: string;
     occurredAtUtc: string;
   }[];
+  mfaPolicy: { required: boolean; activeUsersWithoutMfa: number };
 };
 
 export const api = {
@@ -882,6 +884,28 @@ export const api = {
     request<AdministrationOverview["users"][number]>(
       `/administration/users/${publicId}/access`,
       { method: "POST", body: JSON.stringify(payload) },
+    ),
+  provisionUsers: (csv: string) =>
+    request<{
+      created: {
+        publicId: string;
+        displayName: string;
+        email: string;
+        role: string;
+        isActive: boolean;
+      }[];
+      skipped: string[];
+    }>("/administration/users/provision", {
+      method: "POST",
+      body: JSON.stringify({ csv }),
+    }),
+  updateMfaPolicy: (required: boolean) =>
+    request<AdministrationOverview["mfaPolicy"]>(
+      "/administration/security/mfa-policy",
+      {
+        method: "POST",
+        body: JSON.stringify({ required }),
+      },
     ),
   schedulingOfferings: () =>
     request<SchedulingOverview>("/scheduling/offerings"),
