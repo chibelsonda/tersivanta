@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { CalendarDays, Check, Clock3, MapPin, UserRound } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type ScheduledOffering } from "@/services/api";
+import type { ScheduledOffering } from "@/shared/api/types";
+import { schedulingApi } from "@/features/scheduling/schedulingApi";
 import { ErrorBanner, LoadingBlock } from "@/shared/components/AsyncState";
 import { Button, Input } from "@/shared/components/FormControls";
 import { PageHeading } from "@/shared/components/PageHeading";
@@ -18,7 +19,7 @@ export default function SchedulingPage() {
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ["scheduling-offerings"],
-    queryFn: api.schedulingOfferings,
+    queryFn: schedulingApi.schedulingOfferings,
   });
   const [selectedId, setSelectedId] = useState("");
   const [form, setForm] = useState({
@@ -52,7 +53,7 @@ export default function SchedulingPage() {
     setError("");
     setSuccess("");
     try {
-      await api.updateOfferingSchedule(selectedId, {
+      await schedulingApi.updateOfferingSchedule(selectedId, {
         ...form,
         startTime: `${form.startTime}:00`,
         endTime: `${form.endTime}:00`,

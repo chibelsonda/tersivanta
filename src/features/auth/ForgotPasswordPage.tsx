@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import AuthShell from "@/features/auth/AuthShell";
-import { api } from "@/services/api";
+import { authApi } from "@/features/auth/authApi";
 import { Button, Input } from "@/shared/components/FormControls";
 
 export default function ForgotPasswordPage() {
@@ -17,7 +17,7 @@ export default function ForgotPasswordPage() {
     setError("");
     setDevelopmentToken(null);
     try {
-      const response = await api.requestPasswordReset(email);
+      const response = await authApi.requestPasswordReset(email);
       setMessage(response.message);
       setDevelopmentToken(response.developmentToken ?? null);
     } catch (requestError) {

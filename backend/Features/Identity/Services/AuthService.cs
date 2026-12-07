@@ -16,7 +16,12 @@ using Tersivanta.Api.Features.Identity.Responses;
 
 namespace Tersivanta.Api.Features.Identity.Services;
 
-public sealed class AuthService(AppDbContext db, IConfiguration configuration, IHostEnvironment environment, IDataProtectionProvider dataProtectionProvider)
+public sealed class AuthService(
+    AppDbContext db,
+    IConfiguration configuration,
+    IHostEnvironment environment,
+    IDataProtectionProvider dataProtectionProvider,
+    IIdentityEmailSender identityEmailSender)
 {
     private static readonly TimeSpan AccessTokenLifetime = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan RefreshTokenLifetime = TimeSpan.FromDays(30);
@@ -81,10 +86,11 @@ public sealed class AuthService(AppDbContext db, IConfiguration configuration, I
             return new("If an active account matches that email, password reset instructions have been prepared.");
         }
 
-        var token = await CreateIdentityTokenAsync(user, PasswordResetPurpose, PasswordResetTokenLifetime, cancellationToken);
+        var identityToken = await CreateIdentityTokenAsync(user, PasswordResetPurpose, PasswordResetTokenLifetime, cancellationToken);
+        await identityEmailSender.SendAsync(user, PasswordResetPurpose, identityToken.Token, identityToken.ExpiresAtUtc, cancellationToken);
         return new(
             "If an active account matches that email, password reset instructions have been prepared.",
-            DevelopmentToken: IsDevelopment() ? token : null);
+            DevelopmentToken: IsDevelopment() ? identityToken.Token : null);
     }
 
     public async Task ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken)
@@ -116,10 +122,11 @@ public sealed class AuthService(AppDbContext db, IConfiguration configuration, I
             return new("If an active unverified account matches that email, verification instructions have been prepared.");
         }
 
-        var token = await CreateIdentityTokenAsync(user, EmailVerificationPurpose, EmailVerificationTokenLifetime, cancellationToken);
+        var identityToken = await CreateIdentityTokenAsync(user, EmailVerificationPurpose, EmailVerificationTokenLifetime, cancellationToken);
+        await identityEmailSender.SendAsync(user, EmailVerificationPurpose, identityToken.Token, identityToken.ExpiresAtUtc, cancellationToken);
         return new(
             "If an active unverified account matches that email, verification instructions have been prepared.",
-            DevelopmentToken: IsDevelopment() ? token : null);
+            DevelopmentToken: IsDevelopment() ? identityToken.Token : null);
     }
 
     public async Task VerifyEmailAsync(VerifyEmailRequest request, CancellationToken cancellationToken)
@@ -206,7 +213,7 @@ public sealed class AuthService(AppDbContext db, IConfiguration configuration, I
             new AuthenticatedUserResponse(user.PublicId, user.DisplayName, user.Email, user.Role));
     }
 
-    private async Task<string> CreateIdentityTokenAsync(User user, string purpose, TimeSpan lifetime, CancellationToken cancellationToken)
+    private async Task<(string Token, DateTime ExpiresAtUtc)> CreateIdentityTokenAsync(User user, string purpose, TimeSpan lifetime, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
         var previousTokens = await db.IdentityTokens
@@ -218,16 +225,17 @@ public sealed class AuthService(AppDbContext db, IConfiguration configuration, I
         }
 
         var token = CreateToken();
+        var expiresAtUtc = now.Add(lifetime);
         db.IdentityTokens.Add(new IdentityToken
         {
             UserId = user.Id,
             Purpose = purpose,
             TokenHash = HashToken(token),
             CreatedAtUtc = now,
-            ExpiresAtUtc = now.Add(lifetime),
+            ExpiresAtUtc = expiresAtUtc,
         });
         await db.SaveChangesAsync(cancellationToken);
-        return token;
+        return (token, expiresAtUtc);
     }
 
     private bool IsDevelopment() => environment.IsDevelopment();

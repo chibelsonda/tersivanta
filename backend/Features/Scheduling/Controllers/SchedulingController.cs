@@ -9,7 +9,7 @@ using Tersivanta.Api.Features.Scheduling.Services;
 
 namespace Tersivanta.Api.Features.Scheduling.Controllers;
 
-[ApiController, Authorize, Route("api/v1/scheduling")]
+[ApiController, Authorize(Roles = "admin,registrar,scheduler,faculty"), Route("api/v1/scheduling")]
 public sealed class SchedulingController(SchedulingService service) : BaseApiController
 {
     [HttpGet("offerings")]
@@ -17,6 +17,7 @@ public sealed class SchedulingController(SchedulingService service) : BaseApiCon
     public async Task<IActionResult> GetOfferings(CancellationToken cancellationToken) => OkResponse(await service.GetAsync(User, cancellationToken));
 
     [HttpPost("offerings/{publicId:guid}/schedule")]
+    [Authorize(Roles = "admin,registrar,scheduler")]
     [ProducesResponseType<ApiResponse<ScheduledOfferingResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateSchedule(Guid publicId, UpdateOfferingScheduleRequest request, IValidator<UpdateOfferingScheduleRequest> validator, CancellationToken cancellationToken)
     {

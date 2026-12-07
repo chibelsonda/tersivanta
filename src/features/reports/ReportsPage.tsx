@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/services/api";
+import { reportsApi } from "@/features/reports/reportsApi";
 import { ErrorBanner, LoadingBlock } from "@/shared/components/AsyncState";
 import { Button, Select } from "@/shared/components/FormControls";
 import { PageHeading } from "@/shared/components/PageHeading";
@@ -16,7 +16,7 @@ export default function ReportsPage() {
   const [termPublicId, setTermPublicId] = useState("");
   const query = useQuery({
     queryKey: ["reports-overview", termPublicId],
-    queryFn: () => api.reportsOverview(termPublicId || undefined),
+    queryFn: () => reportsApi.reportsOverview(termPublicId || undefined),
   });
   const [exportError, setExportError] = useState("");
   const metrics = query.data?.metrics ?? [];
@@ -25,7 +25,7 @@ export default function ReportsPage() {
   async function exportReport() {
     setExportError("");
     try {
-      await api.exportEnrollmentReport(termPublicId || undefined);
+      await reportsApi.exportEnrollmentReport(termPublicId || undefined);
     } catch (error) {
       setExportError(
         error instanceof Error ? error.message : "Report export failed.",

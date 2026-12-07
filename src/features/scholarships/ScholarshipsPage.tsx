@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Award, Check, HandCoins, ShieldCheck, Users } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type ScholarshipApplication } from "@/services/api";
+import type { ScholarshipApplication } from "@/shared/api/types";
+import { scholarshipsApi } from "@/features/scholarships/scholarshipsApi";
 import { ErrorBanner, LoadingBlock } from "@/shared/components/AsyncState";
 import {
   Button,
@@ -16,7 +17,7 @@ export default function ScholarshipsPage() {
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ["scholarship-overview"],
-    queryFn: api.scholarshipOverview,
+    queryFn: scholarshipsApi.scholarshipOverview,
   });
   const [selectedId, setSelectedId] = useState("");
   const [decision, setDecision] = useState<"Approved" | "Rejected">("Approved");
@@ -39,14 +40,11 @@ export default function ScholarshipsPage() {
   const approved =
     query.data?.applications.filter((item) => item.status === "Approved")
       .length ?? 0;
-  const awarded = useMemo(
-    () =>
-      query.data?.applications.reduce(
-        (sum, item) => sum + (item.awardAmount ?? 0),
-        0,
-      ) ?? 0,
-    [query.data],
-  );
+  const awarded =
+    query.data?.applications.reduce(
+      (sum, item) => sum + (item.awardAmount ?? 0),
+      0,
+    ) ?? 0;
   function select(item: ScholarshipApplication) {
     setSelectedId(item.publicId);
     setDecision(item.status === "Rejected" ? "Rejected" : "Approved");
@@ -66,7 +64,7 @@ export default function ScholarshipsPage() {
     setError("");
     setSuccess("");
     try {
-      await api.decideScholarshipApplication(selected.publicId, {
+      await scholarshipsApi.decideScholarshipApplication(selected.publicId, {
         decision,
         ...(decision === "Approved" ? { awardAmount: Number(award) } : {}),
         ...(reason.trim() ? { reason: reason.trim() } : {}),
@@ -93,7 +91,7 @@ export default function ScholarshipsPage() {
     setError("");
     setSuccess("");
     try {
-      await api.allocateScholarship(selected.publicId, {
+      await scholarshipsApi.allocateScholarship(selected.publicId, {
         amount: Number(allocationAmount),
         allocationType,
         reference: allocationReference,

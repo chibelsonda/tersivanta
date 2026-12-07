@@ -12,7 +12,7 @@ export function PageHeading({
   actions?: ReactNode;
 }) {
   return (
-    <section className="page-heading">
+    <section className="page-heading pagehead">
       <div>
         <p className="eyebrow">{eyebrow}</p>
         <h1>{title}</h1>

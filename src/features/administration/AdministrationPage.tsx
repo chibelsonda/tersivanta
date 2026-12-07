@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ClipboardCheck, ShieldCheck, UserCog } from "lucide-react";
 import { useState } from "react";
-import { api, type AdministrationOverview } from "@/services/api";
+import type { AdministrationOverview } from "@/shared/api/types";
+import { administrationApi } from "@/features/administration/administrationApi";
+import { authApi } from "@/features/auth/authApi";
 import {
   ErrorBanner,
   LoadingBlock,
@@ -36,18 +38,18 @@ export default function AdministrationPage() {
   } | null>(null);
   const query = useQuery({
     queryKey: ["administration-overview"],
-    queryFn: api.administrationOverview,
+    queryFn: administrationApi.administrationOverview,
   });
   const updateMutation = useMutation({
     mutationFn: ({ publicId, draft }: { publicId: string; draft: UserDraft }) =>
-      api.updateUserAccess(publicId, draft),
+      administrationApi.updateUserAccess(publicId, draft),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ["administration-overview"] });
       setSuccess("User access updated and recorded in the audit log.");
     },
   });
   const provisionMutation = useMutation({
-    mutationFn: api.provisionUsers,
+    mutationFn: administrationApi.provisionUsers,
     onSuccess: async (result) => {
       await client.invalidateQueries({ queryKey: ["administration-overview"] });
       setProvisionCsv("email,display name,role,temporary password\n");
@@ -59,7 +61,7 @@ export default function AdministrationPage() {
     },
   });
   const mfaPolicyMutation = useMutation({
-    mutationFn: api.updateMfaPolicy,
+    mutationFn: administrationApi.updateMfaPolicy,
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ["administration-overview"] });
       setSuccess("Mandatory MFA policy updated.");
@@ -67,7 +69,7 @@ export default function AdministrationPage() {
   });
   const mfaQuery = useQuery({
     queryKey: ["mfa-status"],
-    queryFn: api.mfaStatus,
+    queryFn: authApi.mfaStatus,
   });
   const mfaMutation = useMutation({
     mutationFn: ({
@@ -76,7 +78,8 @@ export default function AdministrationPage() {
     }: {
       action: "enable" | "disable";
       code: string;
-    }) => (action === "enable" ? api.enableMfa(code) : api.disableMfa(code)),
+    }) =>
+      action === "enable" ? authApi.enableMfa(code) : authApi.disableMfa(code),
     onSuccess: async (response) => {
       setMfaCode("");
       setMfaSetup(null);
@@ -409,7 +412,7 @@ export default function AdministrationPage() {
           <Button
             className="mt-5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60"
             disabled={mfaQuery.isFetching}
-            onClick={async () => setMfaSetup(await api.setupMfa())}
+            onClick={async () => setMfaSetup(await authApi.setupMfa())}
             type="button"
           >
             Set up authenticator

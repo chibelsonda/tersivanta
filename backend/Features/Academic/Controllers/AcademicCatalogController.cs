@@ -9,7 +9,7 @@ using FluentValidation;
 
 namespace Tersivanta.Api.Features.Academic.Controllers;
 
-[ApiController, Authorize, Route("api/v1/academics/catalog")]
+[ApiController, Authorize(Roles = "admin,registrar,scheduler,faculty"), Route("api/v1/academics/catalog")]
 public sealed class AcademicCatalogController(AcademicCatalogService service) : BaseApiController
 {
     [HttpGet]

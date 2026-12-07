@@ -8,10 +8,10 @@ import {
 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  api,
   type GradebookStudent,
   type GradingOffering,
-} from "@/services/api";
+} from "@/shared/api/types";
+import { facultyApi } from "@/features/faculty/facultyApi";
 import { ErrorBanner, LoadingBlock } from "@/shared/components/AsyncState";
 import {
   Button,
@@ -25,7 +25,7 @@ export default function FacultyGradingPage() {
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ["grading-overview"],
-    queryFn: api.gradingOverview,
+    queryFn: facultyApi.gradingOverview,
   });
   const [selectedId, setSelectedId] = useState("");
   const [faculty, setFaculty] = useState("");
@@ -95,7 +95,7 @@ export default function FacultyGradingPage() {
   async function assign() {
     if (!selected || !faculty) return;
     await run(async () => {
-      await api.assignFaculty(selected.publicId, faculty);
+      await facultyApi.assignFaculty(selected.publicId, faculty);
       await refresh();
       setSuccess("Faculty assignment updated.");
     });
@@ -105,7 +105,7 @@ export default function FacultyGradingPage() {
     setSaving(student.studentPublicId);
     setError("");
     try {
-      await api.saveGrade(selected.publicId, student.studentPublicId, {
+      await facultyApi.saveGrade(selected.publicId, student.studentPublicId, {
         grade: Number(grades[student.studentPublicId]),
         remarks: remarks[student.studentPublicId] ?? "",
       });
@@ -122,9 +122,11 @@ export default function FacultyGradingPage() {
   async function transition(action: "submit" | "approve" | "publish") {
     if (!selected) return;
     await run(async () => {
-      if (action === "submit") await api.submitGrades(selected.publicId);
-      if (action === "approve") await api.approveGrades(selected.publicId);
-      if (action === "publish") await api.publishGrades(selected.publicId);
+      if (action === "submit") await facultyApi.submitGrades(selected.publicId);
+      if (action === "approve")
+        await facultyApi.approveGrades(selected.publicId);
+      if (action === "publish")
+        await facultyApi.publishGrades(selected.publicId);
       await refresh();
       setSuccess(
         action === "submit"
@@ -138,10 +140,14 @@ export default function FacultyGradingPage() {
   async function submitCorrection() {
     if (!selected || !correctionStudentId) return;
     await run(async () => {
-      await api.createGradeCorrection(selected.publicId, correctionStudentId, {
-        proposedGrade: Number(correctionGrade),
-        reason: correctionReason,
-      });
+      await facultyApi.createGradeCorrection(
+        selected.publicId,
+        correctionStudentId,
+        {
+          proposedGrade: Number(correctionGrade),
+          reason: correctionReason,
+        },
+      );
       await refresh();
       setCorrectionStudentId("");
       setCorrectionReason("");
@@ -250,7 +256,7 @@ export default function FacultyGradingPage() {
                                 disabled={busy}
                                 onClick={() =>
                                   run(async () => {
-                                    await api.decideGradeCorrection(
+                                    await facultyApi.decideGradeCorrection(
                                       correction.publicId,
                                       { decision: "Approved" },
                                     );
@@ -265,7 +271,7 @@ export default function FacultyGradingPage() {
                                 disabled={busy}
                                 onClick={() =>
                                   run(async () => {
-                                    await api.decideGradeCorrection(
+                                    await facultyApi.decideGradeCorrection(
                                       correction.publicId,
                                       { decision: "Rejected" },
                                     );

@@ -9,7 +9,7 @@ import {
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/services/api";
+import { studentsApi } from "@/features/students/studentsApi";
 import { ErrorBanner, LoadingBlock } from "@/shared/components/AsyncState";
 import { PageHeading } from "@/shared/components/PageHeading";
 import { date, initials } from "@/shared/utils/format";
@@ -18,7 +18,7 @@ export default function StudentProfilePage() {
   const { publicId = "" } = useParams();
   const query = useQuery({
     queryKey: ["student", publicId],
-    queryFn: () => api.student(publicId),
+    queryFn: () => studentsApi.student(publicId),
     enabled: Boolean(publicId),
   });
   const student = query.data;

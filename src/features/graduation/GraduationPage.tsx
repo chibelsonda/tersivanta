@@ -4,7 +4,7 @@ import { CheckCircle2, GraduationCap, RefreshCw, Save } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { api } from "@/services/api";
+import { graduationApi } from "@/features/graduation/graduationApi";
 import {
   ErrorBanner,
   LoadingBlock,
@@ -40,7 +40,7 @@ export default function GraduationPage() {
   const [success, setSuccess] = useState("");
   const overviewQuery = useQuery({
     queryKey: ["graduation-overview"],
-    queryFn: api.graduationOverview,
+    queryFn: graduationApi.graduationOverview,
   });
   const form = useForm<NstpValues>({
     resolver: zodResolver(nstpSchema),
@@ -54,14 +54,14 @@ export default function GraduationPage() {
   });
   const nstpMutation = useMutation({
     mutationFn: ({ studentPublicId, ...payload }: NstpValues) =>
-      api.upsertNstp(studentPublicId, payload),
+      graduationApi.upsertNstp(studentPublicId, payload),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ["graduation-overview"] });
       setSuccess("NSTP record saved.");
     },
   });
   const evaluationMutation = useMutation({
-    mutationFn: api.evaluateGraduation,
+    mutationFn: graduationApi.evaluateGraduation,
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ["graduation-overview"] });
       setSuccess("Graduation evaluation completed.");
@@ -69,7 +69,7 @@ export default function GraduationPage() {
   });
   const approvalMutation = useMutation({
     mutationFn: (studentPublicId: string) =>
-      api.requestGraduationApproval(studentPublicId),
+      graduationApi.requestGraduationApproval(studentPublicId),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ["graduation-overview"] });
       setSuccess("Graduation approval requested.");
@@ -82,7 +82,7 @@ export default function GraduationPage() {
     }: {
       publicId: string;
       decision: "Approved" | "Rejected";
-    }) => api.decideGraduationApproval(publicId, { decision }),
+    }) => graduationApi.decideGraduationApproval(publicId, { decision }),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ["graduation-overview"] });
       setSuccess("Graduation approval decision recorded.");

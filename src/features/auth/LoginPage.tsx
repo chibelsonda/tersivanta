@@ -4,8 +4,9 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate } from "react-router-dom";
 import { z } from "zod";
-import { api, authTokenKey, refreshTokenKey } from "@/services/api";
+import { authApi } from "@/features/auth/authApi";
 import { Button, Input } from "@/shared/components/FormControls";
+import { storeAuthSession } from "@/shared/api/client";
 
 const loginSchema = z.object({
   email: z.string().email("Enter a valid institutional email."),
@@ -31,13 +32,12 @@ export default function LoginPage() {
   async function submit(values: LoginValues): Promise<void> {
     setServerError("");
     try {
-      const session = await api.login(
+      const session = await authApi.login(
         values.email,
         values.password,
         values.mfaCode,
       );
-      sessionStorage.setItem(authTokenKey, session.accessToken);
-      sessionStorage.setItem(refreshTokenKey, session.refreshToken);
+      storeAuthSession(session);
       navigate("/app", { replace: true });
     } catch (error) {
       setServerError(

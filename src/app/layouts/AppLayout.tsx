@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   Award,
   BarChart3,
+  Bell,
   BookOpen,
   Building2,
   CalendarDays,
@@ -27,14 +28,18 @@ import {
   X,
 } from "lucide-react";
 import { useUiStore } from "@/stores/ui";
-import { api } from "@/services/api";
+import { authApi } from "@/features/auth/authApi";
+import { getAuthenticatedUser } from "@/shared/api/client";
 import { useNavigate } from "react-router-dom";
-import { Button, Input } from "@/shared/components/FormControls";
+import { Button, Input, Select } from "@/shared/components/FormControls";
 
 const sections = [
   {
     label: "Overview",
-    items: [{ label: "Dashboard", to: "/app", icon: LayoutDashboard }],
+    items: [
+      { label: "Dashboard", to: "/app", icon: LayoutDashboard },
+      { label: "My portal", to: "/app/portal", icon: UserRound },
+    ],
   },
   {
     label: "Academic operations",
@@ -70,41 +75,57 @@ export default function AppLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
-  const title = useMemo(
-    () =>
-      sections
-        .flatMap((section) => section.items)
-        .find(
-          (item) =>
-            location.pathname === item.to ||
-            (item.to !== "/app" && location.pathname.startsWith(`${item.to}/`)),
-        )?.label ?? "Dashboard",
-    [location.pathname],
-  );
+  const user = getAuthenticatedUser();
+  const [term, setTerm] = useState("First Semester");
+  const avatarText = (user?.displayName ?? "User")
+    .split(" ")
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+  const title =
+    sections
+      .flatMap((section) => section.items)
+      .find(
+        (item) =>
+          location.pathname === item.to ||
+          (item.to !== "/app" && location.pathname.startsWith(`${item.to}/`)),
+      )?.label ?? "Dashboard";
 
   useEffect(() => {
     closeMobile();
   }, [closeMobile, location.pathname]);
 
   async function logout() {
-    await api.revokeRefreshSession();
+    await authApi.revokeRefreshSession();
     navigate("/auth/login", { replace: true });
   }
 
   return (
-    <div className={`app-shell ${ui.collapsed ? "is-collapsed" : ""}`}>
+    <div
+      className={`app-shell template-shell ${ui.collapsed ? "is-collapsed" : ""}`}
+    >
       {ui.mobileOpen && (
         <div className="mobile-scrim" onClick={ui.closeMobile} />
       )}
-      <aside className={`sidebar ${ui.mobileOpen ? "mobile-open" : ""}`}>
+      <aside
+        className={`sidebar template-sidebar ${ui.mobileOpen ? "mobile-open" : ""}`}
+      >
         <div className="sidebar-brand">
           <NavLink
             to="/app"
-            className="brand-mark"
+            className="brand-mark template-brand"
             aria-label="Tersivanta dashboard"
           >
             <span className="brand-symbol">T</span>
-            {!ui.collapsed && <span>tersivanta</span>}
+            {!ui.collapsed && (
+              <span>
+                <strong>
+                  Tersivanta<span className="brand-period">.</span>
+                </strong>
+                <small>ACADEMIC MANAGEMENT</small>
+              </span>
+            )}
           </NavLink>
           <Button
             className="icon-button mobile-only"
@@ -149,6 +170,15 @@ export default function AppLayout() {
           ))}
         </nav>
         <div className="sidebar-footer">
+          <div className="sidebar-user">
+            <span className="avatar">{avatarText}</span>
+            {!ui.collapsed && (
+              <span>
+                <strong>{user?.displayName ?? "Authenticated user"}</strong>
+                <small>{user?.role ?? "Workspace user"}</small>
+              </span>
+            )}
+          </div>
           <Button className="nav-item" onClick={ui.toggleDark}>
             <>{ui.dark ? <Sun size={18} /> : <Moon size={18} />}</>
             {!ui.collapsed && (
@@ -170,7 +200,7 @@ export default function AppLayout() {
         </div>
       </aside>
       <main className="app-main">
-        <header className="topbar">
+        <header className="topbar template-topbar">
           <Button
             className="icon-button mobile-only"
             aria-label="Open navigation"
@@ -184,23 +214,58 @@ export default function AppLayout() {
             <strong>{title}</strong>
           </div>
           <div className="topbar-actions">
+            <div className="academic-context">
+              <Button className="context-campus" title="Current institution">
+                <Building2 size={15} />
+                <span>Northbridge University</span>
+                <ChevronDown size={12} />
+              </Button>
+              <label className="context-term">
+                <CalendarDays size={15} />
+                <span>2026–2027</span>
+                <Select
+                  aria-label="Academic term"
+                  value={term}
+                  onChange={(event) => setTerm(event.target.value)}
+                >
+                  <option>First Semester</option>
+                  <option>Second Semester</option>
+                  <option>Midyear</option>
+                </Select>
+              </label>
+            </div>
             <label className="global-search">
               <Search size={16} />
               <Input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search records"
+                placeholder="Search anything..."
                 aria-label="Search records"
               />
+              <kbd>Ctrl K</kbd>
             </label>
             <Button className="icon-button" title="Security center">
               <ShieldCheck size={18} />
             </Button>
+            <Button
+              className="icon-button notification-button"
+              title="Notifications"
+            >
+              <Bell size={18} />
+              <i className="notification-dot" />
+            </Button>
             <div className="user-menu">
-              <span className="avatar">AM</span>
+              <span className="avatar">
+                {(user?.displayName ?? "User")
+                  .split(" ")
+                  .map((part) => part[0])
+                  .join("")
+                  .slice(0, 2)
+                  .toUpperCase()}
+              </span>
               <div className="user-copy">
-                <strong>Andrea Morales</strong>
-                <small>Registrar</small>
+                <strong>{user?.displayName ?? "Authenticated user"}</strong>
+                <small>{user?.role ?? "Workspace user"}</small>
               </div>
               <ChevronDown size={15} />
             </div>
@@ -209,6 +274,10 @@ export default function AppLayout() {
         <div className="page-wrap">
           <Outlet />
         </div>
+        <footer className="workspace-footer">
+          <span>Tersivanta · Academic management</span>
+          <span>Institution workspace · Scoped records</span>
+        </footer>
       </main>
     </div>
   );

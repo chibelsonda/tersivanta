@@ -35,7 +35,10 @@ public static class DemoSeeder
             return;
         }
         var institution = new Institution { Name = "Northbridge University", Type = "Private University" };
-        var campus = new Campus { Name = "Main Campus", Code = "MAIN", Institution = institution };
+        db.Institutions.Add(institution);
+        await db.SaveChangesAsync();
+
+        var campus = new Campus { Name = "Main Campus", Code = "MAIN", InstitutionId = institution.Id };
         var term = new AcademicTerm { Code = "AY2026-27-1", Label = "1st Semester · AY 2026–2027", InstitutionId = institution.Id, IsCurrent = true };
         var program = new AcademicProgram { Name = "Information Technology", Code = "BSIT", InstitutionId = institution.Id };
         var subjects = new[]
@@ -44,13 +47,11 @@ public static class DemoSeeder
             new Subject { Code = "GE 103", Title = "The Contemporary World", Units = 3, InstitutionId = institution.Id },
             new Subject { Code = "MATH 111", Title = "Mathematics in the Modern World", Units = 3, InstitutionId = institution.Id },
         };
-        db.Institutions.Add(institution);
         db.Campuses.Add(campus);
+        db.AcademicTerms.Add(term);
         db.Programs.Add(program);
         db.Subjects.AddRange(subjects);
         await db.SaveChangesAsync();
-        term.InstitutionId = institution.Id;
-        db.AcademicTerms.Add(term);
         var offerings = subjects.Select((subject, index) => new ClassOffering
         {
             AcademicTermId = term.Id,

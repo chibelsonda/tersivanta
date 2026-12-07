@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import AuthShell from "@/features/auth/AuthShell";
-import { api } from "@/services/api";
+import { authApi } from "@/features/auth/authApi";
 import { Button, Input } from "@/shared/components/FormControls";
 
 export default function ResetPasswordPage() {
@@ -27,7 +27,7 @@ export default function ResetPasswordPage() {
     }
     setBusy(true);
     try {
-      const response = await api.resetPassword(token, password);
+      const response = await authApi.resetPassword(token, password);
       setMessage(response.message);
       setPassword("");
       setConfirmation("");

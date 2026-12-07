@@ -6,7 +6,7 @@ using Tersivanta.Api.Features.Dashboard.Responses;
 
 namespace Tersivanta.Api.Features.Dashboard.Controllers;
 
-[ApiController, Authorize, Route("api/v1/dashboard")]
+[ApiController, Authorize(Roles = "admin,registrar,admission_officer,scheduler,accounting,scholarship_officer,student_services,faculty"), Route("api/v1/dashboard")]
 public sealed class DashboardController(DashboardService service) : BaseApiController
 {
     [HttpGet]

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Banknote, Check, FileText, WalletCards } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type FinanceAccount } from "@/services/api";
+import type { FinanceAccount } from "@/shared/api/types";
+import { financeApi } from "@/features/finance/financeApi";
 import { ErrorBanner, LoadingBlock } from "@/shared/components/AsyncState";
 import { Button, Input } from "@/shared/components/FormControls";
 import { PageHeading } from "@/shared/components/PageHeading";
@@ -11,7 +12,7 @@ export default function FinancePage() {
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ["finance-overview"],
-    queryFn: api.financeOverview,
+    queryFn: financeApi.financeOverview,
   });
   const [selectedId, setSelectedId] = useState("");
   const [tuition, setTuition] = useState("1500");
@@ -28,7 +29,8 @@ export default function FinancePage() {
   );
   const detail = useQuery({
     queryKey: ["finance-account", selectedId, query.data?.term?.publicId],
-    queryFn: () => api.financeAccount(selectedId, query.data!.term!.publicId),
+    queryFn: () =>
+      financeApi.financeAccount(selectedId, query.data!.term!.publicId),
     enabled: Boolean(selectedId && query.data?.term?.publicId),
   });
   function select(account: FinanceAccount) {
@@ -225,7 +227,7 @@ export default function FinancePage() {
                         disabled={busy || selected.totalUnits === 0}
                         onClick={() =>
                           run(async () => {
-                            await api.generateAssessment({
+                            await financeApi.generateAssessment({
                               studentPublicId: selected.studentPublicId,
                               academicTermPublicId: query.data!.term!.publicId,
                               tuitionPerUnit: Number(tuition),
@@ -269,7 +271,7 @@ export default function FinancePage() {
                         }
                         onClick={() =>
                           run(async () => {
-                            await api.postPayment({
+                            await financeApi.postPayment({
                               studentPublicId: selected.studentPublicId,
                               academicTermPublicId: query.data!.term!.publicId,
                               amount: Number(amount),
@@ -314,7 +316,7 @@ export default function FinancePage() {
                         }
                         onClick={() =>
                           run(async () => {
-                            await api.createPaymentIntent({
+                            await financeApi.createPaymentIntent({
                               studentPublicId: selected.studentPublicId,
                               academicTermPublicId: query.data!.term!.publicId,
                               amount: Number(amount),

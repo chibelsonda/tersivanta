@@ -16,7 +16,8 @@ import {
   useReactTable,
   type ColumnDef,
 } from "@tanstack/react-table";
-import { api, type Student } from "@/services/api";
+import type { Student } from "@/shared/api/types";
+import { studentsApi } from "@/features/students/studentsApi";
 import { Button, Input } from "@/shared/components/FormControls";
 import { PageHeading } from "@/shared/components/PageHeading";
 import { initials } from "@/shared/utils/format";
@@ -26,7 +27,7 @@ export default function WorkspacePage({ kind }: { kind: string }) {
   const isStudents = kind === "students";
   const query = useQuery({
     queryKey: ["workspace", kind, search],
-    queryFn: () => api.students(search),
+    queryFn: () => studentsApi.students(search),
     enabled: isStudents,
   });
   const copy = {

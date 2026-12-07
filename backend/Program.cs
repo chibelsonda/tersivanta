@@ -11,6 +11,7 @@ using Tersivanta.Api.Data.Seeding;
 using Tersivanta.Api.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
+var isTesting = builder.Environment.IsEnvironment("Testing");
 builder.Logging.AddJsonConsole(options => options.IncludeScopes = true);
 builder.Services.AddControllers();
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
@@ -37,7 +38,7 @@ builder.Services.AddRateLimiter(options =>
     };
 });
 var signingKey = builder.Configuration["TERSIVANTA_JWT_SIGNING_KEY"]
-    ?? (builder.Environment.IsDevelopment() ? "tersivanta-development-signing-key-change-me-32-chars" : throw new InvalidOperationException("TERSIVANTA_JWT_SIGNING_KEY must be configured outside development."));
+    ?? (builder.Environment.IsDevelopment() || isTesting ? "tersivanta-development-signing-key-change-me-32-chars" : throw new InvalidOperationException("TERSIVANTA_JWT_SIGNING_KEY must be configured outside development."));
 builder.Services.AddAuthentication("Bearer").AddJwtBearer(options =>
 {
     options.MapInboundClaims = false;
@@ -54,10 +55,16 @@ builder.Services.AddAuthentication("Bearer").AddJwtBearer(options =>
     };
 });
 builder.Services.AddAuthorization();
+var configuredConnectionString = builder.Configuration.GetConnectionString("Default")
+    ?? builder.Configuration["TERSIVANTA_CONNECTION_STRING"];
+if (string.IsNullOrWhiteSpace(configuredConnectionString) && !isTesting)
+{
+    throw new InvalidOperationException("A database connection string must be configured through ConnectionStrings:Default or TERSIVANTA_CONNECTION_STRING.");
+}
+
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(
-    builder.Configuration.GetConnectionString("Default")
-        ?? builder.Configuration["TERSIVANTA_CONNECTION_STRING"]
-        ?? "Host=localhost;Port=5432;Database=tersivanta;Username=postgres;Password=postgres"));
+    configuredConnectionString
+        ?? "Host=localhost;Port=5432;Database=tersivanta_test;Username=postgres;Password=postgres"));
 builder.Services.AddScoped<Tersivanta.Api.Features.Dashboard.Services.DashboardService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Students.Services.StudentService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Admissions.Services.AdmissionService>();
@@ -72,11 +79,12 @@ builder.Services.AddScoped<Tersivanta.Api.Features.Graduation.Services.Graduatio
 builder.Services.AddScoped<Tersivanta.Api.Features.Services.Services.ServiceDeskService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Reports.Services.ReportService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Administration.Services.AdministrationService>();
+builder.Services.AddHttpClient<Tersivanta.Api.Features.Identity.Services.IIdentityEmailSender, Tersivanta.Api.Features.Identity.Services.IdentityEmailSender>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Identity.Services.AuthService>();
 builder.Services.AddHttpContextAccessor();
 var configuredOrigins = builder.Configuration["TERSIVANTA_ALLOWED_ORIGINS"]?
     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
-if (configuredOrigins.Length == 0 && !builder.Environment.IsDevelopment())
+if (configuredOrigins.Length == 0 && !builder.Environment.IsDevelopment() && !isTesting)
 {
     throw new InvalidOperationException("TERSIVANTA_ALLOWED_ORIGINS must be configured outside development.");
 }
@@ -107,10 +115,11 @@ if (app.Environment.IsDevelopment())
 
 app.UseCors("frontend");
 app.UseRateLimiter();
-app.UseAuthentication();
-app.UseAuthorization();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseMiddleware<ApiStatusCodeMiddleware>();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseMiddleware<AuditRequestMiddleware>();
 app.MapHealthChecks("/health");
 app.MapControllers();
 await app.RunAsync();

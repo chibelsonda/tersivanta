@@ -10,7 +10,7 @@ import {
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { api } from "@/services/api";
+import { servicesApi } from "@/features/services/servicesApi";
 import {
   ErrorBanner,
   LoadingBlock,
@@ -61,7 +61,7 @@ export default function ServicesPage() {
   const [success, setSuccess] = useState("");
   const overviewQuery = useQuery({
     queryKey: ["services-overview"],
-    queryFn: api.servicesOverview,
+    queryFn: servicesApi.servicesOverview,
   });
   const requestForm = useForm<ServiceValues>({
     resolver: zodResolver(serviceSchema),
@@ -85,7 +85,7 @@ export default function ServicesPage() {
     },
   });
   const createRequestMutation = useMutation({
-    mutationFn: api.createServiceRequest,
+    mutationFn: servicesApi.createServiceRequest,
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ["services-overview"] });
       requestForm.reset({
@@ -98,14 +98,14 @@ export default function ServicesPage() {
   });
   const updateRequestMutation = useMutation({
     mutationFn: ({ publicId, status }: { publicId: string; status: string }) =>
-      api.updateServiceRequest(publicId, { status }),
+      servicesApi.updateServiceRequest(publicId, { status }),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ["services-overview"] });
       setSuccess("Service request updated.");
     },
   });
   const createClearanceMutation = useMutation({
-    mutationFn: api.createClearance,
+    mutationFn: servicesApi.createClearance,
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ["services-overview"] });
       clearanceForm.reset({
@@ -117,14 +117,14 @@ export default function ServicesPage() {
     },
   });
   const clearMutation = useMutation({
-    mutationFn: (publicId: string) => api.clearClearance(publicId),
+    mutationFn: (publicId: string) => servicesApi.clearClearance(publicId),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ["services-overview"] });
       setSuccess("Clearance marked as cleared.");
     },
   });
   const createAnnouncementMutation = useMutation({
-    mutationFn: api.createServiceAnnouncement,
+    mutationFn: servicesApi.createServiceAnnouncement,
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ["services-overview"] });
       announcementForm.reset({
@@ -137,7 +137,7 @@ export default function ServicesPage() {
     },
   });
   const publishAnnouncementMutation = useMutation({
-    mutationFn: api.publishServiceAnnouncement,
+    mutationFn: servicesApi.publishServiceAnnouncement,
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ["services-overview"] });
       setSuccess("Announcement published.");

@@ -6,7 +6,7 @@ using Tersivanta.Api.Features.Students.Responses;
 
 namespace Tersivanta.Api.Features.Students.Controllers;
 
-[ApiController, Authorize, Route("api/v1/students")]
+[ApiController, Authorize(Roles = "admin,registrar,admission_officer,student_services"), Route("api/v1/students")]
 public sealed class StudentsController(StudentService service) : BaseApiController
 {
     [HttpGet]

@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/services/api";
+import { admissionsApi } from "@/features/admissions/admissionsApi";
 import { ErrorBanner } from "@/shared/components/AsyncState";
 import { Button, Input, Textarea } from "@/shared/components/FormControls";
 import { PageHeading } from "@/shared/components/PageHeading";
@@ -28,10 +28,13 @@ export default function AdmissionsPage() {
   const [examScheduledAt, setExamScheduledAt] = useState("");
   const [interviewer, setInterviewer] = useState("");
   const [interviewScheduledAt, setInterviewScheduledAt] = useState("");
-  const list = useQuery({ queryKey: ["admissions"], queryFn: api.admissions });
+  const list = useQuery({
+    queryKey: ["admissions"],
+    queryFn: admissionsApi.admissions,
+  });
   const detail = useQuery({
     queryKey: ["admission", selectedId],
-    queryFn: () => api.admission(selectedId!),
+    queryFn: () => admissionsApi.admission(selectedId!),
     enabled: Boolean(selectedId),
   });
   const applications = list.data?.items ?? [];
@@ -262,7 +265,7 @@ export default function AdmissionsPage() {
                               disabled={busy}
                               onClick={() =>
                                 run(() =>
-                                  api
+                                  admissionsApi
                                     .verifyAdmissionRequirement(
                                       selectedId,
                                       requirement.publicId,
@@ -294,7 +297,7 @@ export default function AdmissionsPage() {
                         onSubmit={(event) => {
                           event.preventDefault();
                           void run(() =>
-                            api
+                            admissionsApi
                               .createAdmissionDocument(selectedId, {
                                 documentType,
                                 fileName,
@@ -347,7 +350,7 @@ export default function AdmissionsPage() {
                                 disabled={busy}
                                 onClick={() =>
                                   void run(() =>
-                                    api
+                                    admissionsApi
                                       .updateAdmissionDocument(
                                         selectedId,
                                         document.publicId,
@@ -382,7 +385,7 @@ export default function AdmissionsPage() {
                         onSubmit={(event) => {
                           event.preventDefault();
                           void run(() =>
-                            api
+                            admissionsApi
                               .scheduleAdmissionExam(selectedId, {
                                 examType,
                                 scheduledAtUtc: new Date(
@@ -438,7 +441,7 @@ export default function AdmissionsPage() {
                                 disabled={busy}
                                 onClick={() =>
                                   void run(() =>
-                                    api
+                                    admissionsApi
                                       .recordAdmissionExamResult(
                                         selectedId,
                                         exam.publicId,
@@ -473,7 +476,7 @@ export default function AdmissionsPage() {
                         onSubmit={(event) => {
                           event.preventDefault();
                           void run(() =>
-                            api
+                            admissionsApi
                               .scheduleAdmissionInterview(selectedId, {
                                 interviewer,
                                 scheduledAtUtc: new Date(
@@ -534,7 +537,7 @@ export default function AdmissionsPage() {
                                 disabled={busy}
                                 onClick={() =>
                                   void run(() =>
-                                    api
+                                    admissionsApi
                                       .recordAdmissionInterviewResult(
                                         selectedId,
                                         interview.publicId,
@@ -576,7 +579,7 @@ export default function AdmissionsPage() {
                         disabled={busy || pending.length > 0}
                         onClick={() =>
                           run(() =>
-                            api
+                            admissionsApi
                               .decideAdmission(selectedId, "Rejected", reason)
                               .then(() => undefined),
                           )
@@ -589,7 +592,7 @@ export default function AdmissionsPage() {
                         disabled={busy || pending.length > 0}
                         onClick={() =>
                           run(() =>
-                            api
+                            admissionsApi
                               .decideAdmission(selectedId, "Waitlisted", reason)
                               .then(() => undefined),
                           )
@@ -602,7 +605,7 @@ export default function AdmissionsPage() {
                         disabled={busy || pending.length > 0}
                         onClick={() =>
                           run(() =>
-                            api
+                            admissionsApi
                               .decideAdmission(selectedId, "Accepted", reason)
                               .then(() => undefined),
                           )

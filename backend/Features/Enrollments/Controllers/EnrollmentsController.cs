@@ -9,7 +9,7 @@ using Tersivanta.Api.Features.Enrollments.Services;
 
 namespace Tersivanta.Api.Features.Enrollments.Controllers;
 
-[ApiController, Authorize, Route("api/v1/enrollments")]
+[ApiController, Authorize(Roles = "admin,registrar"), Route("api/v1/enrollments")]
 public sealed class EnrollmentsController(EnrollmentService service) : BaseApiController
 {
     [HttpGet("options")]

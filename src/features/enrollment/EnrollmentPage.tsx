@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -12,11 +12,8 @@ import {
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
-import {
-  api,
-  type Enrollment,
-  type EnrollmentValidation,
-} from "@/services/api";
+import { type Enrollment, type EnrollmentValidation } from "@/shared/api/types";
+import { enrollmentApi } from "@/features/enrollment/enrollmentApi";
 import { ErrorBanner, LoadingBlock } from "@/shared/components/AsyncState";
 import { Button, Input, Select } from "@/shared/components/FormControls";
 import { PageHeading } from "@/shared/components/PageHeading";
@@ -37,20 +34,14 @@ export default function EnrollmentPage() {
   const [busy, setBusy] = useState(false);
   const query = useQuery({
     queryKey: ["enrollment-options"],
-    queryFn: api.enrollmentOptions,
+    queryFn: enrollmentApi.enrollmentOptions,
   });
   const options = query.data;
   const student = options?.students.find((item) => item.publicId === studentId);
-  const selectedRows = useMemo(
-    () =>
-      options?.offerings.filter((item) => offerings.includes(item.publicId)) ??
-      [],
-    [offerings, options?.offerings],
-  );
-  const totalUnits = useMemo(
-    () => selectedRows.reduce((sum, item) => sum + item.units, 0),
-    [selectedRows],
-  );
+  const selectedRows =
+    options?.offerings.filter((item) => offerings.includes(item.publicId)) ??
+    [];
+  const totalUnits = selectedRows.reduce((sum, item) => sum + item.units, 0);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -71,7 +62,7 @@ export default function EnrollmentPage() {
   async function chooseStudent() {
     if (!studentId || !options?.term) return;
     await run(async () => {
-      const result = await api.createEnrollment(
+      const result = await enrollmentApi.createEnrollment(
         studentId,
         options.term!.publicId,
       );
@@ -90,16 +81,19 @@ export default function EnrollmentPage() {
       for (const item of draft.filter(
         (current) => !offerings.includes(current.offeringPublicId),
       )) {
-        draft = (await api.removeEnrollmentItem(enrollmentId, item.publicId))
-          .items;
+        draft = (
+          await enrollmentApi.removeEnrollmentItem(enrollmentId, item.publicId)
+        ).items;
       }
       for (const offeringId of offerings) {
         if (!draft.some((item) => item.offeringPublicId === offeringId)) {
-          draft = (await api.addEnrollmentItem(enrollmentId, offeringId)).items;
+          draft = (
+            await enrollmentApi.addEnrollmentItem(enrollmentId, offeringId)
+          ).items;
         }
       }
       setDraftItems(draft);
-      const result = await api.validateEnrollment(enrollmentId);
+      const result = await enrollmentApi.validateEnrollment(enrollmentId);
       setValidation(result);
       if (!result.isValid) {
         setError(result.issues.map((issue) => issue.message).join(" "));
@@ -112,14 +106,14 @@ export default function EnrollmentPage() {
   async function confirm() {
     if (!enrollmentId) return;
     await run(async () => {
-      const result = await api.validateEnrollment(enrollmentId);
+      const result = await enrollmentApi.validateEnrollment(enrollmentId);
       setValidation(result);
       if (!result.isValid) {
         setError(result.issues.map((issue) => issue.message).join(" "));
         setStep(2);
         return;
       }
-      await api.confirmEnrollment(enrollmentId);
+      await enrollmentApi.confirmEnrollment(enrollmentId);
       setEnrollmentStatus("Confirmed");
       setCompleted(true);
     });
@@ -128,7 +122,7 @@ export default function EnrollmentPage() {
   async function submitForApproval() {
     if (!enrollmentId) return;
     await run(async () => {
-      const result = await api.submitEnrollment(enrollmentId);
+      const result = await enrollmentApi.submitEnrollment(enrollmentId);
       setEnrollmentStatus(result.status);
     });
   }
@@ -136,7 +130,7 @@ export default function EnrollmentPage() {
   async function approve() {
     if (!enrollmentId) return;
     await run(async () => {
-      const result = await api.approveEnrollment(enrollmentId);
+      const result = await enrollmentApi.approveEnrollment(enrollmentId);
       setEnrollmentStatus(result.status);
     });
   }

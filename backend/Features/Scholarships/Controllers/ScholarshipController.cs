@@ -9,7 +9,7 @@ using Tersivanta.Api.Features.Scholarships.Services;
 
 namespace Tersivanta.Api.Features.Scholarships.Controllers;
 
-[ApiController, Authorize, Route("api/v1/scholarships")]
+[ApiController, Authorize(Roles = "admin,registrar,scholarship_officer"), Route("api/v1/scholarships")]
 public sealed class ScholarshipController(ScholarshipService service) : BaseApiController
 {
     [HttpGet("overview")]

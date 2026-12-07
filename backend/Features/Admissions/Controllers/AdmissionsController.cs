@@ -9,7 +9,7 @@ using Tersivanta.Api.Features.Admissions.Services;
 
 namespace Tersivanta.Api.Features.Admissions.Controllers;
 
-[ApiController, Authorize, Route("api/v1/admissions")]
+[ApiController, Authorize(Roles = "admin,registrar,admission_officer"), Route("api/v1/admissions")]
 public sealed class AdmissionsController(AdmissionService service) : BaseApiController
 {
     [HttpGet]

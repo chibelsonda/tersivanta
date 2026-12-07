@@ -5,5 +5,8 @@ coverage/
 backend/bin/
 backend/obj/
 backend/appsettings.Development.json
+backend/appsettings.Testing.json
 backend/storage/
+backend/tests/**/bin/
+backend/tests/**/obj/
 .env

@@ -11,7 +11,8 @@ import {
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { api } from "@/services/api";
+import { registrarApi } from "@/features/registrar/registrarApi";
+import { studentsApi } from "@/features/students/studentsApi";
 import {
   ErrorBanner,
   LoadingBlock,
@@ -42,11 +43,11 @@ export default function RegistrarPage() {
   const [downloadError, setDownloadError] = useState<unknown>(null);
   const requestsQuery = useQuery({
     queryKey: ["registrar-document-requests"],
-    queryFn: api.registrarDocumentRequests,
+    queryFn: registrarApi.registrarDocumentRequests,
   });
   const studentsQuery = useQuery({
     queryKey: ["registrar-students"],
-    queryFn: () => api.students(),
+    queryFn: () => studentsApi.students(),
   });
   const form = useForm<RequestValues>({
     resolver: zodResolver(requestSchema),
@@ -57,7 +58,7 @@ export default function RegistrarPage() {
     },
   });
   const createMutation = useMutation({
-    mutationFn: api.createDocumentRequest,
+    mutationFn: registrarApi.createDocumentRequest,
     onSuccess: async () => {
       await client.invalidateQueries({
         queryKey: ["registrar-document-requests"],
@@ -71,7 +72,8 @@ export default function RegistrarPage() {
     },
   });
   const issueMutation = useMutation({
-    mutationFn: (publicId: string) => api.issueDocumentRequest(publicId),
+    mutationFn: (publicId: string) =>
+      registrarApi.issueDocumentRequest(publicId),
     onSuccess: async () => {
       await client.invalidateQueries({
         queryKey: ["registrar-document-requests"],
@@ -97,7 +99,7 @@ export default function RegistrarPage() {
     setSuccess("");
     setDownloadError(null);
     try {
-      const document = await api.downloadDocumentRequest(publicId);
+      const document = await registrarApi.downloadDocumentRequest(publicId);
       const bytes = Uint8Array.from(atob(document.contentBase64), (character) =>
         character.charCodeAt(0),
       );

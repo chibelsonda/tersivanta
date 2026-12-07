@@ -9,7 +9,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/services/api";
+import { academicApi } from "@/features/academics/academicApi";
 import { ErrorBanner, LoadingBlock } from "@/shared/components/AsyncState";
 import { Button, Input, Select } from "@/shared/components/FormControls";
 import { PageHeading } from "@/shared/components/PageHeading";
@@ -34,7 +34,7 @@ export default function AcademicCatalogPage() {
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ["academic-catalog"],
-    queryFn: api.academicCatalog,
+    queryFn: academicApi.academicCatalog,
   });
   const catalog = query.data;
   const catalogMutation = useMutation({
@@ -188,7 +188,7 @@ export default function AcademicCatalogPage() {
                       if (!selectedProgramId || !curriculumSubjectId) return;
                       try {
                         await catalogMutation.mutateAsync(() =>
-                          api.addCurriculumCourse({
+                          academicApi.addCurriculumCourse({
                             programPublicId: selectedProgramId,
                             subjectPublicId: curriculumSubjectId,
                             yearLevel,
@@ -340,7 +340,7 @@ export default function AcademicCatalogPage() {
                                 onClick={async () => {
                                   try {
                                     await catalogMutation.mutateAsync(() =>
-                                      api.removeCurriculumCourse(
+                                      academicApi.removeCurriculumCourse(
                                         course.publicId,
                                       ),
                                     );
@@ -373,7 +373,7 @@ export default function AcademicCatalogPage() {
                       if (!selectedSubjectId || !prerequisiteSubjectId) return;
                       try {
                         await catalogMutation.mutateAsync(() =>
-                          api.addSubjectPrerequisite(
+                          academicApi.addSubjectPrerequisite(
                             selectedSubjectId,
                             prerequisiteSubjectId,
                           ),
@@ -458,7 +458,7 @@ export default function AcademicCatalogPage() {
                                 onClick={async () => {
                                   try {
                                     await catalogMutation.mutateAsync(() =>
-                                      api.removeSubjectPrerequisite(
+                                      academicApi.removeSubjectPrerequisite(
                                         prerequisite.publicId,
                                       ),
                                     );

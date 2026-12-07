@@ -9,7 +9,7 @@ using Tersivanta.Api.Features.Services.Services;
 
 namespace Tersivanta.Api.Features.Services.Controllers;
 
-[ApiController, Authorize(Roles = "registrar,admin"), Route("api/v1/services")]
+[ApiController, Authorize(Roles = "registrar,admin,student_services"), Route("api/v1/services")]
 public sealed class ServicesController(ServiceDeskService service) : BaseApiController
 {
     [HttpGet("overview")]

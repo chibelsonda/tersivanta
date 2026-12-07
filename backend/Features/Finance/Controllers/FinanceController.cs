@@ -9,7 +9,7 @@ using Tersivanta.Api.Features.Finance.Services;
 
 namespace Tersivanta.Api.Features.Finance.Controllers;
 
-[ApiController, Authorize, Route("api/v1/finance")]
+[ApiController, Authorize(Roles = "admin,registrar,accounting"), Route("api/v1/finance")]
 public sealed class FinanceController(FinanceService service) : BaseApiController
 {
     [HttpGet("overview")]
@@ -36,7 +36,7 @@ public sealed class FinanceController(FinanceService service) : BaseApiControlle
         return OkResponse(await service.PostPaymentAsync(User, request, cancellationToken), "Payment posted.");
     }
 
-    [Authorize(Roles = "registrar,admin")]
+    [Authorize(Roles = "registrar,admin,accounting")]
     [HttpPost("payment-intents")]
     [ProducesResponseType<ApiResponse<FinanceAccountDetailResponse>>(StatusCodes.Status201Created)]
     public async Task<IActionResult> CreatePaymentIntent(CreatePaymentIntentRequest request, IValidator<CreatePaymentIntentRequest> validator, CancellationToken cancellationToken)

@@ -10,14 +10,20 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/services/api";
+import { dashboardApi } from "@/features/dashboard/dashboardApi";
+import { getAuthenticatedUser } from "@/shared/api/client";
 import { ErrorBanner, LoadingBlock } from "@/shared/components/AsyncState";
 import { Button } from "@/shared/components/FormControls";
 import { PageHeading } from "@/shared/components/PageHeading";
 
 export default function DashboardPage() {
-  const query = useQuery({ queryKey: ["dashboard"], queryFn: api.dashboard });
+  const query = useQuery({
+    queryKey: ["dashboard"],
+    queryFn: dashboardApi.dashboard,
+  });
   const dashboard = query.data;
+  const user = getAuthenticatedUser();
+  const firstName = user?.displayName.split(" ")[0] ?? "there";
   const maxTrend = Math.max(
     ...(dashboard?.enrollmentTrend.map((item) => item.value) ?? [1]),
   );
@@ -25,7 +31,7 @@ export default function DashboardPage() {
     <>
       <PageHeading
         eyebrow="ADMINISTRATIVE OVERVIEW"
-        title="Good morning, Andrea."
+        title={`Good morning, ${firstName}.`}
         description="Here’s what’s happening across your institution today."
         actions={
           <>

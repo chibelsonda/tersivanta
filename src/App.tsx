@@ -21,12 +21,12 @@ import GraduationPage from "@/features/graduation/GraduationPage";
 import ServicesPage from "@/features/services/ServicesPage";
 import ReportsPage from "@/features/reports/ReportsPage";
 import AdministrationPage from "@/features/administration/AdministrationPage";
+import PortalPage from "@/features/portals/PortalPage";
+import { authTokenKey } from "@/shared/api/client";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
 });
-const authTokenKey = "tersivanta_access_token";
-
 function ProtectedRoute() {
   return sessionStorage.getItem(authTokenKey) ? (
     <AppLayout />
@@ -50,6 +50,7 @@ export default function App() {
           <Route path="/auth/verify-email" element={<VerifyEmailPage />} />
           <Route path="/app" element={<ProtectedRoute />}>
             <Route index element={<DashboardPage />} />
+            <Route path="portal" element={<PortalPage />} />
             <Route
               path="students"
               element={<WorkspacePage kind="students" />}

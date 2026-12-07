@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import AuthShell from "@/features/auth/AuthShell";
-import { api } from "@/services/api";
+import { authApi } from "@/features/auth/authApi";
 import { Button, Input } from "@/shared/components/FormControls";
 
 export default function VerifyEmailPage() {
@@ -23,7 +23,7 @@ export default function VerifyEmailPage() {
     setBusy(true);
     setError("");
     try {
-      const response = await api.verifyEmail(value);
+      const response = await authApi.verifyEmail(value);
       setMessage(response.message);
     } catch (requestError) {
       setError(
@@ -47,7 +47,7 @@ export default function VerifyEmailPage() {
     setError("");
     setDevelopmentToken(null);
     try {
-      const response = await api.resendEmailVerification(email);
+      const response = await authApi.resendEmailVerification(email);
       setMessage(response.message);
       setDevelopmentToken(response.developmentToken ?? null);
     } catch (requestError) {
