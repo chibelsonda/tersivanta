@@ -1795,6 +1795,57 @@ namespace Tersivanta.Api.Data.Migrations
                     b.ToTable("Clearances");
                 });
 
+            modelBuilder.Entity("Tersivanta.Api.Features.Services.Entities.ServiceAnnouncement", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Audience")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("CreatedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("InstitutionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("PublishedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("InstitutionId", "Status", "PublishedAtUtc");
+
+                    b.ToTable("ServiceAnnouncements");
+                });
+
             modelBuilder.Entity("Tersivanta.Api.Features.Services.Entities.ServiceRequest", b =>
                 {
                     b.Property<long>("Id")
@@ -2601,6 +2652,24 @@ namespace Tersivanta.Api.Data.Migrations
                     b.Navigation("Institution");
 
                     b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("Tersivanta.Api.Features.Services.Entities.ServiceAnnouncement", b =>
+                {
+                    b.HasOne("Tersivanta.Api.Features.Identity.Entities.User", "CreatedByUser")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Tersivanta.Api.Features.Institution.Entities.Institution", "Institution")
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CreatedByUser");
+
+                    b.Navigation("Institution");
                 });
 
             modelBuilder.Entity("Tersivanta.Api.Features.Services.Entities.ServiceRequest", b =>

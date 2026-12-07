@@ -78,6 +78,8 @@ Implemented foundation endpoints:
 | GET | `/api/v1/registrar/document-requests/{publicId}/download` | return an issued, institution-scoped generated document artifact in the shared envelope |
 | POST | `/api/v1/graduation/students/{studentPublicId}/approval` | submit an eligible graduation evaluation for approval |
 | POST | `/api/v1/graduation/approvals/{publicId}/decision` | registrar/admin approve or reject a graduation request |
+| POST | `/api/v1/services/announcements` | create an institution-scoped service announcement draft |
+| POST | `/api/v1/services/announcements/{publicId}/publish` | publish an institution-scoped service announcement |
 | GET | `/api/v1/administration/overview` | admin-only users, supported roles and recent audit events |
 | POST | `/api/v1/administration/users/{publicId}/access` | admin-only role/activation update with audit event |
 

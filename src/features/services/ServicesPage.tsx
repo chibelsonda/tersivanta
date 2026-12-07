@@ -1,6 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ClipboardCheck, Headphones, Send, ShieldCheck } from "lucide-react";
+import {
+  ClipboardCheck,
+  Headphones,
+  Megaphone,
+  Send,
+  ShieldCheck,
+} from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -29,9 +35,16 @@ const clearanceSchema = z.object({
   office: z.string().trim().min(1, "Enter an office.").max(80),
   notes: z.string().trim().max(500).optional(),
 });
+const announcementSchema = z.object({
+  title: z.string().trim().min(1, "Enter a title.").max(120),
+  message: z.string().trim().min(1, "Enter a message.").max(2000),
+  audience: z.enum(["All students", "Faculty", "Staff"]),
+  expiresAtUtc: z.string().optional(),
+});
 
 type ServiceValues = z.infer<typeof serviceSchema>;
 type ClearanceValues = z.infer<typeof clearanceSchema>;
+type AnnouncementValues = z.infer<typeof announcementSchema>;
 
 function requestStatusClasses(status: string) {
   if (status === "Completed" || status === "Cleared") {
@@ -61,6 +74,15 @@ export default function ServicesPage() {
   const clearanceForm = useForm<ClearanceValues>({
     resolver: zodResolver(clearanceSchema),
     defaultValues: { studentPublicId: "", office: "Finance", notes: "" },
+  });
+  const announcementForm = useForm<AnnouncementValues>({
+    resolver: zodResolver(announcementSchema),
+    defaultValues: {
+      title: "",
+      message: "",
+      audience: "All students",
+      expiresAtUtc: "",
+    },
   });
   const createRequestMutation = useMutation({
     mutationFn: api.createServiceRequest,
@@ -101,12 +123,34 @@ export default function ServicesPage() {
       setSuccess("Clearance marked as cleared.");
     },
   });
+  const createAnnouncementMutation = useMutation({
+    mutationFn: api.createServiceAnnouncement,
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ["services-overview"] });
+      announcementForm.reset({
+        title: "",
+        message: "",
+        audience: "All students",
+        expiresAtUtc: "",
+      });
+      setSuccess("Announcement saved as draft.");
+    },
+  });
+  const publishAnnouncementMutation = useMutation({
+    mutationFn: api.publishServiceAnnouncement,
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ["services-overview"] });
+      setSuccess("Announcement published.");
+    },
+  });
   const queryError = overviewQuery.error;
   const mutationError =
     createRequestMutation.error ??
     updateRequestMutation.error ??
     createClearanceMutation.error ??
-    clearMutation.error;
+    clearMutation.error ??
+    createAnnouncementMutation.error ??
+    publishAnnouncementMutation.error;
   const requests = overviewQuery.data?.requests ?? [];
   const clearances = overviewQuery.data?.clearances ?? [];
 
@@ -118,6 +162,16 @@ export default function ServicesPage() {
   async function submitClearance(values: ClearanceValues) {
     setSuccess("");
     await createClearanceMutation.mutateAsync(values);
+  }
+
+  async function submitAnnouncement(values: AnnouncementValues) {
+    setSuccess("");
+    await createAnnouncementMutation.mutateAsync({
+      ...values,
+      ...(values.expiresAtUtc
+        ? { expiresAtUtc: new Date(values.expiresAtUtc).toISOString() }
+        : {}),
+    });
   }
 
   return (
@@ -163,6 +217,8 @@ export default function ServicesPage() {
             updateRequestMutation.reset();
             createClearanceMutation.reset();
             clearMutation.reset();
+            createAnnouncementMutation.reset();
+            publishAnnouncementMutation.reset();
           }}
         />
       )}
@@ -308,6 +364,110 @@ export default function ServicesPage() {
               </form>
             </section>
           </div>
+          <section className="panel rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+            <div className="mb-5 flex items-start justify-between gap-4">
+              <div>
+                <p className="eyebrow">ANNOUNCEMENTS</p>
+                <h2>Publish a service notice</h2>
+              </div>
+              <Megaphone size={18} />
+            </div>
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+              <form
+                className="space-y-4"
+                onSubmit={announcementForm.handleSubmit(submitAnnouncement)}
+              >
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+                  Title
+                  <Input
+                    className="mt-2 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    {...announcementForm.register("title")}
+                  />
+                </label>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+                    Audience
+                    <Select
+                      className="mt-2 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      {...announcementForm.register("audience")}
+                    >
+                      <option value="All students">All students</option>
+                      <option value="Faculty">Faculty</option>
+                      <option value="Staff">Staff</option>
+                    </Select>
+                  </label>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+                    Expires
+                    <Input
+                      className="mt-2 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      type="date"
+                      {...announcementForm.register("expiresAtUtc")}
+                    />
+                  </label>
+                </div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+                  Message
+                  <Textarea
+                    className="mt-2 block w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    rows={4}
+                    {...announcementForm.register("message")}
+                  />
+                </label>
+                <Button
+                  className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={createAnnouncementMutation.isPending}
+                  type="submit"
+                >
+                  <Megaphone size={15} /> Save draft
+                </Button>
+              </form>
+              <div className="space-y-2">
+                {overviewQuery.data?.announcements.map((announcement) => (
+                  <article
+                    className="rounded-lg border border-slate-200 p-3 dark:border-slate-700"
+                    key={announcement.publicId}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <strong className="block text-sm text-slate-800 dark:text-slate-100">
+                          {announcement.title}
+                        </strong>
+                        <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">
+                          {announcement.audience}
+                        </span>
+                      </div>
+                      <span
+                        className={`inline-flex rounded-full px-2 py-1 text-[11px] font-semibold ${requestStatusClasses(announcement.status === "Published" ? "Completed" : "Requested")}`}
+                      >
+                        {announcement.status}
+                      </span>
+                    </div>
+                    <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600 dark:text-slate-300">
+                      {announcement.message}
+                    </p>
+                    {announcement.status === "Draft" && (
+                      <Button
+                        className="mt-3 rounded-md px-2 py-1 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-50 disabled:opacity-60 dark:text-indigo-300 dark:hover:bg-indigo-950"
+                        disabled={publishAnnouncementMutation.isPending}
+                        onClick={() =>
+                          void publishAnnouncementMutation.mutateAsync(
+                            announcement.publicId,
+                          )
+                        }
+                      >
+                        Publish notice
+                      </Button>
+                    )}
+                  </article>
+                ))}
+                {!overviewQuery.data?.announcements.length && (
+                  <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
+                    No announcements yet.
+                  </p>
+                )}
+              </div>
+            </div>
+          </section>
           <div className="grid gap-5 xl:grid-cols-2">
             <section className="panel rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
               <div className="mb-5 flex items-start justify-between gap-4">
