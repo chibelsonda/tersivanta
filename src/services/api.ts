@@ -464,6 +464,14 @@ export type GraduationStudent = {
   yearLevel: string;
   nstpRecords: NstpRecord[];
   evaluation: GraduationEvaluation | null;
+  approval: {
+    publicId: string;
+    status: string;
+    notes: string;
+    decisionReason: string | null;
+    requestedAtUtc: string;
+    reviewedAtUtc: string | null;
+  } | null;
 };
 export type GraduationOverview = {
   currentTerm: string | null;
@@ -499,11 +507,21 @@ export type Clearance = {
   requestedAtUtc: string;
   clearedAtUtc: string | null;
 };
+export type ServiceAnnouncement = {
+  publicId: string;
+  title: string;
+  message: string;
+  audience: string;
+  status: string;
+  publishedAtUtc: string | null;
+  expiresAtUtc: string | null;
+};
 export type ServiceOverview = {
   currentTerm: string | null;
   students: ServiceStudent[];
   requests: ServiceRequest[];
   clearances: Clearance[];
+  announcements: ServiceAnnouncement[];
 };
 export type ReportsOverview = {
   selectedTerm: { publicId: string; label: string; isCurrent: boolean };
@@ -764,6 +782,19 @@ export const api = {
       `/graduation/students/${studentPublicId}/evaluate`,
       { method: "POST" },
     ),
+  requestGraduationApproval: (studentPublicId: string, notes?: string) =>
+    request<GraduationStudent["approval"]>(
+      `/graduation/students/${studentPublicId}/approval`,
+      { method: "POST", body: JSON.stringify({ notes }) },
+    ),
+  decideGraduationApproval: (
+    publicId: string,
+    payload: { decision: "Approved" | "Rejected"; reason?: string },
+  ) =>
+    request<NonNullable<GraduationStudent["approval"]>>(
+      `/graduation/approvals/${publicId}/decision`,
+      { method: "POST", body: JSON.stringify(payload) },
+    ),
   servicesOverview: () => request<ServiceOverview>("/services/overview"),
   createServiceRequest: (payload: {
     studentPublicId: string;
@@ -796,6 +827,23 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ notes }),
     }),
+  createServiceAnnouncement: (payload: {
+    title: string;
+    message: string;
+    audience: string;
+    expiresAtUtc?: string;
+  }) =>
+    request<ServiceAnnouncement>("/services/announcements", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  publishServiceAnnouncement: (publicId: string) =>
+    request<ServiceAnnouncement>(
+      `/services/announcements/${publicId}/publish`,
+      {
+        method: "POST",
+      },
+    ),
   reportsOverview: (termPublicId?: string) =>
     request<ReportsOverview>(
       `/reports/overview${termPublicId ? `?termPublicId=${encodeURIComponent(termPublicId)}` : ""}`,

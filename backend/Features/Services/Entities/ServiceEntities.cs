@@ -35,3 +35,17 @@ public sealed class Clearance : EntityBase
     public AcademicTerm? AcademicTerm { get; set; }
     public Tersivanta.Api.Features.Identity.Entities.User? ClearedByUser { get; set; }
 }
+
+public sealed class ServiceAnnouncement : EntityBase
+{
+    public long InstitutionId { get; set; }
+    public long? CreatedByUserId { get; set; }
+    public required string Title { get; set; }
+    public required string Message { get; set; }
+    public string Audience { get; set; } = "All students";
+    public string Status { get; set; } = "Draft";
+    public DateTime? PublishedAtUtc { get; set; }
+    public DateTime? ExpiresAtUtc { get; set; }
+    public Tersivanta.Api.Features.Institution.Entities.Institution? Institution { get; set; }
+    public Tersivanta.Api.Features.Identity.Entities.User? CreatedByUser { get; set; }
+}

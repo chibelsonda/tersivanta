@@ -35,7 +35,13 @@ public sealed class ServiceDeskService(AppDbContext db)
             .ThenBy(item => item.Office)
             .Select(ToClearanceResponseExpression())
             .ToListAsync(cancellationToken);
-        return new(term?.Label, students, requests, clearances);
+        var announcements = await db.ServiceAnnouncements.AsNoTracking()
+            .Where(item => item.InstitutionId == institutionId)
+            .OrderBy(item => item.Status == "Draft" ? 0 : 1)
+            .ThenByDescending(item => item.PublishedAtUtc ?? item.CreatedAtUtc)
+            .Select(item => new ServiceAnnouncementResponse(item.PublicId, item.Title, item.Message, item.Audience, item.Status, item.PublishedAtUtc, item.ExpiresAtUtc))
+            .ToListAsync(cancellationToken);
+        return new(term?.Label, students, requests, clearances, announcements);
     }
 
     public async Task<ServiceRequestResponse> CreateRequestAsync(ClaimsPrincipal user, CreateServiceRequestRequest request, CancellationToken cancellationToken)
@@ -113,6 +119,34 @@ public sealed class ServiceDeskService(AppDbContext db)
         return ToClearanceResponse(entity, entity.Student!, entity.AcademicTerm!);
     }
 
+    public async Task<ServiceAnnouncementResponse> CreateAnnouncementAsync(ClaimsPrincipal user, CreateAnnouncementRequest request, CancellationToken cancellationToken)
+    {
+        var institutionId = RequireInstitutionId(user);
+        var announcement = new ServiceAnnouncement
+        {
+            InstitutionId = institutionId,
+            CreatedByUserId = await GetUserIdAsync(user, institutionId, cancellationToken),
+            Title = request.Title.Trim(),
+            Message = request.Message.Trim(),
+            Audience = request.Audience.Trim(),
+            ExpiresAtUtc = request.ExpiresAtUtc,
+        };
+        db.ServiceAnnouncements.Add(announcement);
+        await db.SaveChangesAsync(cancellationToken);
+        return ToAnnouncementResponse(announcement);
+    }
+
+    public async Task<ServiceAnnouncementResponse> PublishAnnouncementAsync(ClaimsPrincipal user, Guid publicId, CancellationToken cancellationToken)
+    {
+        var institutionId = RequireInstitutionId(user);
+        var announcement = await db.ServiceAnnouncements.SingleOrDefaultAsync(item => item.PublicId == publicId && item.InstitutionId == institutionId, cancellationToken)
+            ?? throw new KeyNotFoundException("The service announcement was not found in the authorized scope.");
+        announcement.Status = "Published";
+        announcement.PublishedAtUtc ??= DateTime.UtcNow;
+        await db.SaveChangesAsync(cancellationToken);
+        return ToAnnouncementResponse(announcement);
+    }
+
     private async Task<Features.Students.Entities.Student> FindStudentAsync(Guid publicId, long institutionId, CancellationToken cancellationToken) =>
         await db.Students.SingleOrDefaultAsync(item => item.PublicId == publicId && item.Program!.InstitutionId == institutionId, cancellationToken)
         ?? throw new KeyNotFoundException("The student was not found in the authorized scope.");
@@ -144,6 +178,15 @@ public sealed class ServiceDeskService(AppDbContext db)
         clearance.Notes,
         clearance.RequestedAtUtc,
         clearance.ClearedAtUtc);
+
+    private static ServiceAnnouncementResponse ToAnnouncementResponse(ServiceAnnouncement announcement) => new(
+        announcement.PublicId,
+        announcement.Title,
+        announcement.Message,
+        announcement.Audience,
+        announcement.Status,
+        announcement.PublishedAtUtc,
+        announcement.ExpiresAtUtc);
 
     private static System.Linq.Expressions.Expression<Func<Clearance, ClearanceResponse>> ToClearanceResponseExpression() =>
         clearance => new(clearance.PublicId, clearance.Student!.PublicId, clearance.Student.StudentNumber, clearance.Student.FirstName + " " + clearance.Student.LastName, clearance.AcademicTerm!.PublicId, clearance.AcademicTerm.Label, clearance.Office, clearance.Status, clearance.Notes, clearance.RequestedAtUtc, clearance.ClearedAtUtc);

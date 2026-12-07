@@ -36,6 +36,10 @@ public sealed class GraduationService(AppDbContext db)
             .Include(evaluation => evaluation.Program)
             .Where(evaluation => evaluation.InstitutionId == institutionId && studentIds.Contains(evaluation.StudentId))
             .ToDictionaryAsync(evaluation => evaluation.StudentId, cancellationToken);
+        var approvals = await db.GraduationApprovals.AsNoTracking()
+            .Where(approval => approval.InstitutionId == institutionId && studentIds.Contains(approval.StudentId))
+            .OrderByDescending(approval => approval.RequestedAtUtc)
+            .ToListAsync(cancellationToken);
 
         return new(
             currentTerm?.Label,
@@ -46,7 +50,8 @@ public sealed class GraduationService(AppDbContext db)
                 student.Program!.Name,
                 student.YearLevel,
                 nstpRecords.Where(record => record.StudentId == student.Id).Select(ToNstpResponse).ToArray(),
-                evaluations.TryGetValue(student.Id, out var evaluation) ? ToEvaluationResponse(evaluation) : null)).ToArray());
+                evaluations.TryGetValue(student.Id, out var evaluation) ? ToEvaluationResponse(evaluation) : null,
+                approvals.FirstOrDefault(approval => approval.StudentId == student.Id) is { } approval ? ToApprovalResponse(approval) : null)).ToArray());
     }
 
     public async Task<NstpRecordResponse> UpsertNstpAsync(ClaimsPrincipal user, Guid studentPublicId, UpsertNstpRequest request, CancellationToken cancellationToken)
@@ -130,6 +135,68 @@ public sealed class GraduationService(AppDbContext db)
         return ToEvaluationResponse(evaluation, student);
     }
 
+    public async Task<GraduationApprovalResponse> RequestApprovalAsync(ClaimsPrincipal user, Guid studentPublicId, RequestGraduationApprovalRequest request, CancellationToken cancellationToken)
+    {
+        var institutionId = RequireInstitutionId(user);
+        var requesterId = await GetUserIdAsync(user, institutionId, cancellationToken)
+            ?? throw new UnauthorizedAccessException("The session user was not found in the institution scope.");
+        var evaluation = await db.GraduationEvaluations.SingleOrDefaultAsync(item => item.InstitutionId == institutionId && item.Student!.PublicId == studentPublicId, cancellationToken)
+            ?? throw new InvalidOperationException("Evaluate the student before requesting graduation approval.");
+        if (evaluation.Status != "Eligible")
+        {
+            throw new InvalidOperationException("Only an eligible graduation evaluation can be submitted for approval.");
+        }
+
+        var existing = await db.GraduationApprovals
+            .Where(item => item.GraduationEvaluationId == evaluation.Id && item.Status == "Pending")
+            .OrderByDescending(item => item.RequestedAtUtc)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (existing is not null)
+        {
+            return ToApprovalResponse(existing);
+        }
+
+        var approval = new GraduationApproval
+        {
+            InstitutionId = institutionId,
+            GraduationEvaluationId = evaluation.Id,
+            StudentId = evaluation.StudentId,
+            RequestedByUserId = requesterId,
+            Notes = request.Notes?.Trim() ?? "",
+        };
+        db.GraduationApprovals.Add(approval);
+        await db.SaveChangesAsync(cancellationToken);
+        return ToApprovalResponse(approval);
+    }
+
+    public async Task<GraduationApprovalResponse> DecideApprovalAsync(ClaimsPrincipal user, Guid publicId, DecideGraduationApprovalRequest request, CancellationToken cancellationToken)
+    {
+        var institutionId = RequireInstitutionId(user);
+        var reviewerId = await GetUserIdAsync(user, institutionId, cancellationToken)
+            ?? throw new UnauthorizedAccessException("The session user was not found in the institution scope.");
+        var approval = await db.GraduationApprovals
+            .Include(item => item.GraduationEvaluation)
+            .SingleOrDefaultAsync(item => item.PublicId == publicId && item.InstitutionId == institutionId, cancellationToken)
+            ?? throw new KeyNotFoundException("The graduation approval was not found in the authorized scope.");
+        if (approval.Status != "Pending")
+        {
+            throw new InvalidOperationException("Only pending graduation approvals can be decided.");
+        }
+
+        var decision = request.Decision.Trim();
+        if (decision.Equals("Approved", StringComparison.OrdinalIgnoreCase) && approval.GraduationEvaluation?.Status != "Eligible")
+        {
+            throw new InvalidOperationException("Only an eligible graduation evaluation can be approved.");
+        }
+
+        approval.Status = decision;
+        approval.DecisionReason = request.Reason?.Trim();
+        approval.ReviewedByUserId = reviewerId;
+        approval.ReviewedAtUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync(cancellationToken);
+        return ToApprovalResponse(approval);
+    }
+
     private static NstpRecordResponse ToNstpResponse(NstpRecord record) => ToNstpResponse(record, record.Student!, record.AcademicTerm!);
 
     private static NstpRecordResponse ToNstpResponse(NstpRecord record, Features.Students.Entities.Student student, Features.Institution.Entities.AcademicTerm term) => new(
@@ -161,6 +228,14 @@ public sealed class GraduationService(AppDbContext db)
     private static IReadOnlyList<string> SplitDeficiencies(string deficiencies) => string.IsNullOrWhiteSpace(deficiencies)
         ? []
         : deficiencies.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static GraduationApprovalResponse ToApprovalResponse(GraduationApproval approval) => new(
+        approval.PublicId,
+        approval.Status,
+        approval.Notes,
+        approval.DecisionReason,
+        approval.RequestedAtUtc,
+        approval.ReviewedAtUtc);
 
     private static string NormalizeComponent(string component) => component.Trim().ToUpperInvariant();
 

@@ -47,4 +47,16 @@ public sealed class ServicesController(ServiceDeskService service) : BaseApiCont
         await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
         return OkResponse(await service.ClearAsync(User, publicId, request, cancellationToken), "Clearance marked as cleared.");
     }
+
+    [HttpPost("announcements")]
+    [ProducesResponseType<ApiResponse<ServiceAnnouncementResponse>>(StatusCodes.Status201Created)]
+    public async Task<IActionResult> CreateAnnouncement(CreateAnnouncementRequest request, IValidator<CreateAnnouncementRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return CreatedResponse(await service.CreateAnnouncementAsync(User, request, cancellationToken), "Announcement saved as draft.");
+    }
+
+    [HttpPost("announcements/{publicId:guid}/publish")]
+    [ProducesResponseType<ApiResponse<ServiceAnnouncementResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> PublishAnnouncement(Guid publicId, CancellationToken cancellationToken) => OkResponse(await service.PublishAnnouncementAsync(User, publicId, cancellationToken), "Announcement published.");
 }

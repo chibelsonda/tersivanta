@@ -29,3 +29,24 @@ public sealed class UpsertNstpRequestValidator : AbstractValidator<UpsertNstpReq
         RuleFor(request => request.Notes).MaximumLength(500);
     }
 }
+
+public sealed record RequestGraduationApprovalRequest(string? Notes);
+
+public sealed class RequestGraduationApprovalRequestValidator : AbstractValidator<RequestGraduationApprovalRequest>
+{
+    public RequestGraduationApprovalRequestValidator() => RuleFor(request => request.Notes).MaximumLength(500);
+}
+
+public sealed record DecideGraduationApprovalRequest(string Decision, string? Reason);
+
+public sealed class DecideGraduationApprovalRequestValidator : AbstractValidator<DecideGraduationApprovalRequest>
+{
+    public DecideGraduationApprovalRequestValidator()
+    {
+        RuleFor(request => request.Decision)
+            .NotEmpty()
+            .Must(decision => new[] { "Approved", "Rejected" }.Contains(decision, StringComparer.OrdinalIgnoreCase))
+            .WithMessage("Decision must be Approved or Rejected.");
+        RuleFor(request => request.Reason).MaximumLength(500);
+    }
+}

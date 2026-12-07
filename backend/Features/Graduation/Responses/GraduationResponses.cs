@@ -24,6 +24,14 @@ public sealed record GraduationEvaluationResponse(
     IReadOnlyList<string> Deficiencies,
     DateTime EvaluatedAtUtc);
 
+public sealed record GraduationApprovalResponse(
+    Guid PublicId,
+    string Status,
+    string Notes,
+    string? DecisionReason,
+    DateTime RequestedAtUtc,
+    DateTime? ReviewedAtUtc);
+
 public sealed record GraduationStudentResponse(
     Guid StudentPublicId,
     string StudentNumber,
@@ -31,7 +39,8 @@ public sealed record GraduationStudentResponse(
     string Program,
     string YearLevel,
     IReadOnlyList<NstpRecordResponse> NstpRecords,
-    GraduationEvaluationResponse? Evaluation);
+    GraduationEvaluationResponse? Evaluation,
+    GraduationApprovalResponse? Approval);
 
 public sealed record GraduationOverviewResponse(
     string? CurrentTerm,

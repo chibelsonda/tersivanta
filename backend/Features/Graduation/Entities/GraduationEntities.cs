@@ -35,4 +35,24 @@ public sealed class GraduationEvaluation : EntityBase
     public AcademicProgram? Program { get; set; }
     public Tersivanta.Api.Features.Institution.Entities.Institution? Institution { get; set; }
     public Tersivanta.Api.Features.Identity.Entities.User? EvaluatedByUser { get; set; }
+    public ICollection<GraduationApproval> Approvals { get; set; } = [];
+}
+
+public sealed class GraduationApproval : EntityBase
+{
+    public long InstitutionId { get; set; }
+    public long GraduationEvaluationId { get; set; }
+    public long StudentId { get; set; }
+    public long RequestedByUserId { get; set; }
+    public long? ReviewedByUserId { get; set; }
+    public string Status { get; set; } = "Pending";
+    public string Notes { get; set; } = "";
+    public string? DecisionReason { get; set; }
+    public DateTime RequestedAtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime? ReviewedAtUtc { get; set; }
+    public GraduationEvaluation? GraduationEvaluation { get; set; }
+    public Student? Student { get; set; }
+    public Tersivanta.Api.Features.Institution.Entities.Institution? Institution { get; set; }
+    public Tersivanta.Api.Features.Identity.Entities.User? RequestedByUser { get; set; }
+    public Tersivanta.Api.Features.Identity.Entities.User? ReviewedByUser { get; set; }
 }

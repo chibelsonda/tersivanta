@@ -67,8 +67,33 @@ export default function GraduationPage() {
       setSuccess("Graduation evaluation completed.");
     },
   });
+  const approvalMutation = useMutation({
+    mutationFn: (studentPublicId: string) =>
+      api.requestGraduationApproval(studentPublicId),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ["graduation-overview"] });
+      setSuccess("Graduation approval requested.");
+    },
+  });
+  const approvalDecisionMutation = useMutation({
+    mutationFn: ({
+      publicId,
+      decision,
+    }: {
+      publicId: string;
+      decision: "Approved" | "Rejected";
+    }) => api.decideGraduationApproval(publicId, { decision }),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ["graduation-overview"] });
+      setSuccess("Graduation approval decision recorded.");
+    },
+  });
   const queryError = overviewQuery.error;
-  const mutationError = nstpMutation.error ?? evaluationMutation.error;
+  const mutationError =
+    nstpMutation.error ??
+    evaluationMutation.error ??
+    approvalMutation.error ??
+    approvalDecisionMutation.error;
   const students = overviewQuery.data?.students ?? [];
   const eligibleCount = students.filter(
     (student) => student.evaluation?.status === "Eligible",
@@ -126,6 +151,8 @@ export default function GraduationPage() {
           onRetry={() => {
             nstpMutation.reset();
             evaluationMutation.reset();
+            approvalMutation.reset();
+            approvalDecisionMutation.reset();
           }}
         />
       )}
@@ -293,6 +320,54 @@ export default function GraduationPage() {
                         ))}
                       </ul>
                     ) : null}
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <span className="text-xs text-slate-600 dark:text-slate-300">
+                        Approval: {student.approval?.status ?? "Not requested"}
+                      </span>
+                      {evaluation?.status === "Eligible" &&
+                        (!student.approval ||
+                          student.approval.status === "Rejected") && (
+                          <Button
+                            className="inline-flex items-center gap-2 rounded-md px-2 py-1 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-60 dark:text-indigo-300 dark:hover:bg-indigo-950"
+                            disabled={approvalMutation.isPending}
+                            onClick={() =>
+                              void approvalMutation.mutateAsync(
+                                student.studentPublicId,
+                              )
+                            }
+                          >
+                            Request approval
+                          </Button>
+                        )}
+                      {student.approval?.status === "Pending" && (
+                        <>
+                          <Button
+                            className="inline-flex items-center gap-2 rounded-md bg-emerald-600 px-2 py-1 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+                            disabled={approvalDecisionMutation.isPending}
+                            onClick={() =>
+                              void approvalDecisionMutation.mutateAsync({
+                                publicId: student.approval!.publicId,
+                                decision: "Approved",
+                              })
+                            }
+                          >
+                            Approve
+                          </Button>
+                          <Button
+                            className="inline-flex items-center gap-2 rounded-md px-2 py-1 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60 dark:text-rose-300 dark:hover:bg-rose-950"
+                            disabled={approvalDecisionMutation.isPending}
+                            onClick={() =>
+                              void approvalDecisionMutation.mutateAsync({
+                                publicId: student.approval!.publicId,
+                                decision: "Rejected",
+                              })
+                            }
+                          >
+                            Reject
+                          </Button>
+                        </>
+                      )}
+                    </div>
                     <Button
                       className="mt-3 inline-flex items-center gap-2 rounded-md px-2 py-1 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-60 dark:text-indigo-300 dark:hover:bg-indigo-950"
                       disabled={evaluationMutation.isPending}

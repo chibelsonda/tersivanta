@@ -75,8 +75,10 @@ Implemented foundation endpoints:
 | POST | `/api/v1/faculty/grade-corrections/{publicId}/decision` | registrar/admin approve or reject a published-grade correction |
 | GET | `/api/v1/reports/overview` | institution-scoped term report projections |
 | GET | `/api/v1/reports/enrollment.csv` | authorized selected-term enrollment export |
+| GET | `/api/v1/registrar/document-requests/{publicId}/download` | return an issued, institution-scoped generated document artifact in the shared envelope |
+| POST | `/api/v1/graduation/students/{studentPublicId}/approval` | submit an eligible graduation evaluation for approval |
+| POST | `/api/v1/graduation/approvals/{publicId}/decision` | registrar/admin approve or reject a graduation request |
 | GET | `/api/v1/administration/overview` | admin-only users, supported roles and recent audit events |
 | POST | `/api/v1/administration/users/{publicId}/access` | admin-only role/activation update with audit event |
-| GET | `/api/v1/registrar/document-requests/{publicId}/download` | return an issued, institution-scoped generated document artifact in the shared envelope |
 
 All workflow transitions use explicit commands with server-side validation and authorization boundaries. Admission decisions are persisted as history rows; enrollment confirmation reserves seats in a transaction; admin access changes create institution-scoped audit events; payment webhooks require the configured `TERSIVANTA_PAYMENT_WEBHOOK_KEY`; tuition scholarship allocations create idempotent ledger credits. Password-reset and verification tokens are hashed at rest, single-use and time-limited; TOTP secrets are protected with ASP.NET Core Data Protection. Production email delivery, mandatory MFA policy, rate limiting and full audit coverage remain subsequent hardening work.

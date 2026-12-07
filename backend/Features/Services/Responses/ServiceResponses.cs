@@ -27,8 +27,18 @@ public sealed record ClearanceResponse(
     DateTime RequestedAtUtc,
     DateTime? ClearedAtUtc);
 
+public sealed record ServiceAnnouncementResponse(
+    Guid PublicId,
+    string Title,
+    string Message,
+    string Audience,
+    string Status,
+    DateTime? PublishedAtUtc,
+    DateTime? ExpiresAtUtc);
+
 public sealed record ServiceOverviewResponse(
     string? CurrentTerm,
     IReadOnlyList<ServiceStudentResponse> Students,
     IReadOnlyList<ServiceRequestResponse> Requests,
-    IReadOnlyList<ClearanceResponse> Clearances);
+    IReadOnlyList<ClearanceResponse> Clearances,
+    IReadOnlyList<ServiceAnnouncementResponse> Announcements);

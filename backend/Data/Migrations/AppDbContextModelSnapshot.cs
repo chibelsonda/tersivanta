@@ -1057,6 +1057,67 @@ namespace Tersivanta.Api.Data.Migrations
                     b.ToTable("PaymentTransactions");
                 });
 
+            modelBuilder.Entity("Tersivanta.Api.Features.Graduation.Entities.GraduationApproval", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DecisionReason")
+                        .HasColumnType("text");
+
+                    b.Property<long>("GraduationEvaluationId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("InstitutionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("RequestedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("RequestedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("ReviewedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("ReviewedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GraduationEvaluationId");
+
+                    b.HasIndex("RequestedByUserId");
+
+                    b.HasIndex("ReviewedByUserId");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("InstitutionId", "GraduationEvaluationId", "Status");
+
+                    b.ToTable("GraduationApprovals");
+                });
+
             modelBuilder.Entity("Tersivanta.Api.Features.Graduation.Entities.GraduationEvaluation", b =>
                 {
                     b.Property<long>("Id")
@@ -2240,6 +2301,48 @@ namespace Tersivanta.Api.Data.Migrations
                     b.Navigation("Student");
                 });
 
+            modelBuilder.Entity("Tersivanta.Api.Features.Graduation.Entities.GraduationApproval", b =>
+                {
+                    b.HasOne("Tersivanta.Api.Features.Graduation.Entities.GraduationEvaluation", "GraduationEvaluation")
+                        .WithMany("Approvals")
+                        .HasForeignKey("GraduationEvaluationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Tersivanta.Api.Features.Institution.Entities.Institution", "Institution")
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Tersivanta.Api.Features.Identity.Entities.User", "RequestedByUser")
+                        .WithMany()
+                        .HasForeignKey("RequestedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Tersivanta.Api.Features.Identity.Entities.User", "ReviewedByUser")
+                        .WithMany()
+                        .HasForeignKey("ReviewedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Tersivanta.Api.Features.Students.Entities.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("GraduationEvaluation");
+
+                    b.Navigation("Institution");
+
+                    b.Navigation("RequestedByUser");
+
+                    b.Navigation("ReviewedByUser");
+
+                    b.Navigation("Student");
+                });
+
             modelBuilder.Entity("Tersivanta.Api.Features.Graduation.Entities.GraduationEvaluation", b =>
                 {
                     b.HasOne("Tersivanta.Api.Features.Identity.Entities.User", "EvaluatedByUser")
@@ -2583,6 +2686,11 @@ namespace Tersivanta.Api.Data.Migrations
             modelBuilder.Entity("Tersivanta.Api.Features.Faculty.Entities.FacultyMember", b =>
                 {
                     b.Navigation("Assignments");
+                });
+
+            modelBuilder.Entity("Tersivanta.Api.Features.Graduation.Entities.GraduationEvaluation", b =>
+                {
+                    b.Navigation("Approvals");
                 });
 
             modelBuilder.Entity("Tersivanta.Api.Features.Identity.Entities.User", b =>

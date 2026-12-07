@@ -54,3 +54,25 @@ public sealed class ClearClearanceRequestValidator : AbstractValidator<ClearClea
 {
     public ClearClearanceRequestValidator() => RuleFor(request => request.Notes).MaximumLength(500);
 }
+
+public sealed record CreateAnnouncementRequest(
+    string Title,
+    string Message,
+    string Audience,
+    DateTime? ExpiresAtUtc);
+
+public sealed class CreateAnnouncementRequestValidator : AbstractValidator<CreateAnnouncementRequest>
+{
+    private static readonly string[] Audiences = ["All students", "Faculty", "Staff"];
+
+    public CreateAnnouncementRequestValidator()
+    {
+        RuleFor(request => request.Title).NotEmpty().MaximumLength(120);
+        RuleFor(request => request.Message).NotEmpty().MaximumLength(2000);
+        RuleFor(request => request.Audience)
+            .NotEmpty()
+            .Must(audience => Audiences.Contains(audience.Trim(), StringComparer.OrdinalIgnoreCase))
+            .WithMessage("Audience must be All students, Faculty or Staff.");
+        RuleFor(request => request.ExpiresAtUtc).GreaterThan(DateTime.UtcNow).When(request => request.ExpiresAtUtc.HasValue);
+    }
+}

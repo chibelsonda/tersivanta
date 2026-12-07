@@ -53,8 +53,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<DocumentRequest> DocumentRequests => Set<DocumentRequest>();
     public DbSet<NstpRecord> NstpRecords => Set<NstpRecord>();
     public DbSet<GraduationEvaluation> GraduationEvaluations => Set<GraduationEvaluation>();
+    public DbSet<GraduationApproval> GraduationApprovals => Set<GraduationApproval>();
     public DbSet<ServiceRequest> ServiceRequests => Set<ServiceRequest>();
     public DbSet<Clearance> Clearances => Set<Clearance>();
+    public DbSet<ServiceAnnouncement> ServiceAnnouncements => Set<ServiceAnnouncement>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -92,8 +94,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.Entity<DocumentRequest>().HasIndex(x => new { x.InstitutionId, x.Status, x.RequestedAtUtc });
         modelBuilder.Entity<NstpRecord>().HasIndex(x => new { x.InstitutionId, x.StudentId, x.AcademicTermId, x.Component }).IsUnique();
         modelBuilder.Entity<GraduationEvaluation>().HasIndex(x => new { x.InstitutionId, x.StudentId }).IsUnique();
+        modelBuilder.Entity<GraduationApproval>().HasIndex(x => new { x.InstitutionId, x.GraduationEvaluationId, x.Status });
         modelBuilder.Entity<ServiceRequest>().HasIndex(x => new { x.InstitutionId, x.Status, x.RequestedAtUtc });
         modelBuilder.Entity<Clearance>().HasIndex(x => new { x.InstitutionId, x.StudentId, x.AcademicTermId, x.Office }).IsUnique();
+        modelBuilder.Entity<ServiceAnnouncement>().HasIndex(x => new { x.InstitutionId, x.Status, x.PublishedAtUtc });
         modelBuilder.Entity<AuditEvent>().HasIndex(x => new { x.InstitutionId, x.OccurredAtUtc });
         modelBuilder.Entity<Assessment>().Property(x => x.TotalAmount).HasPrecision(14, 2);
         modelBuilder.Entity<LedgerEntry>().Property(x => x.Amount).HasPrecision(14, 2);
@@ -171,6 +175,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.Entity<GraduationEvaluation>().HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<GraduationEvaluation>().HasOne(x => x.Program).WithMany().HasForeignKey(x => x.ProgramId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<GraduationEvaluation>().HasOne(x => x.EvaluatedByUser).WithMany().HasForeignKey(x => x.EvaluatedByUserId).OnDelete(DeleteBehavior.SetNull);
+        modelBuilder.Entity<GraduationApproval>().HasOne(x => x.Institution).WithMany().HasForeignKey(x => x.InstitutionId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<GraduationApproval>().HasOne(x => x.GraduationEvaluation).WithMany(x => x.Approvals).HasForeignKey(x => x.GraduationEvaluationId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<GraduationApproval>().HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<GraduationApproval>().HasOne(x => x.RequestedByUser).WithMany().HasForeignKey(x => x.RequestedByUserId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<GraduationApproval>().HasOne(x => x.ReviewedByUser).WithMany().HasForeignKey(x => x.ReviewedByUserId).OnDelete(DeleteBehavior.SetNull);
         modelBuilder.Entity<ServiceRequest>().HasOne(x => x.Institution).WithMany().HasForeignKey(x => x.InstitutionId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<ServiceRequest>().HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<ServiceRequest>().HasOne(x => x.HandledByUser).WithMany().HasForeignKey(x => x.HandledByUserId).OnDelete(DeleteBehavior.SetNull);
@@ -178,6 +187,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.Entity<Clearance>().HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<Clearance>().HasOne(x => x.AcademicTerm).WithMany().HasForeignKey(x => x.AcademicTermId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<Clearance>().HasOne(x => x.ClearedByUser).WithMany().HasForeignKey(x => x.ClearedByUserId).OnDelete(DeleteBehavior.SetNull);
+        modelBuilder.Entity<ServiceAnnouncement>().HasOne(x => x.Institution).WithMany().HasForeignKey(x => x.InstitutionId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ServiceAnnouncement>().HasOne(x => x.CreatedByUser).WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
         modelBuilder.Entity<AuditEvent>().HasOne(x => x.Institution).WithMany().HasForeignKey(x => x.InstitutionId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<AuditEvent>().HasOne(x => x.ActorUser).WithMany().HasForeignKey(x => x.ActorUserId).OnDelete(DeleteBehavior.SetNull);
     }

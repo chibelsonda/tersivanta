@@ -34,7 +34,8 @@
 - Added provider-neutral finance payment intents with idempotent webhook reconciliation, payment transaction status tracking, and auditable scholarship/TES allocations; tuition allocations post as finance ledger credits through the `FinancePaymentIntegrationsScholarshipAllocations` migration.
 - Added configurable faculty workload limits with assignment enforcement and an auditable published-grade correction queue with registrar/admin approval or rejection through the `FacultyWorkloadAndGradeCorrections` migration.
 - Added registrar-generated official document artifacts with scoped, envelope-wrapped base64 downloads, issuance metadata and idempotent download availability through the `RegistrarDocumentDownloads` migration.
+- Added graduation approval requests with eligibility gating, registrar/admin approve/reject decisions, institution-scoped reviewer linkage and connected workspace actions through the `GraduationApprovalWorkflow` migration.
 
 ## Remaining
 
-Graduation policy approvals, service announcements/notifications, admin user provisioning/imports, mandatory-MFA policy and production hardening remain phased work. See `FEATURE_MATRIX.md` for exact coverage.
+Service announcements/notifications, admin user provisioning/imports, mandatory-MFA policy and production hardening remain phased work. See `FEATURE_MATRIX.md` for exact coverage.
