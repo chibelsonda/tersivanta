@@ -2,20 +2,29 @@ using FluentValidation;
 
 namespace Tersivanta.Api.Features.Admissions.Requests;
 
-public sealed record DecideAdmissionRequest(string Decision, string? Reason);
+public sealed record DecideAdmissionRequest(string Decision, string? Reason)
+{
+    public string? CanonicalDecision => Decision?.Trim().ToUpperInvariant() switch
+    {
+        "ACCEPTED" => "Accepted",
+        "CONDITIONALLYACCEPTED" => "ConditionallyAccepted",
+        "WAITLISTED" => "Waitlisted",
+        "REJECTED" => "Rejected",
+        _ => null,
+    };
+}
 
 public sealed class DecideAdmissionRequestValidator : AbstractValidator<DecideAdmissionRequest>
 {
     public DecideAdmissionRequestValidator()
     {
         RuleFor(request => request.Decision)
-            .NotEmpty()
-            .Must(decision => new[] { "Accepted", "ConditionallyAccepted", "Waitlisted", "Rejected" }.Contains(decision, StringComparer.OrdinalIgnoreCase))
+            .Must((request, _) => request.CanonicalDecision != null)
             .WithMessage("Decision must be Accepted, ConditionallyAccepted, Waitlisted or Rejected.");
         RuleFor(request => request.Reason)
             .NotEmpty()
-            .When(request => request.Decision.Equals("Rejected", StringComparison.OrdinalIgnoreCase))
-            .WithMessage("A reason is required when rejecting an application.");
+            .When(request => request.CanonicalDecision is "Rejected" or "ConditionallyAccepted")
+            .WithMessage("Explain the rejection or the conditions the applicant must satisfy.");
         RuleFor(request => request.Reason).MaximumLength(500);
     }
 }

@@ -235,6 +235,41 @@ public sealed class AuthService(
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<LoginResponse> ActivateStudentAsync(ClaimsPrincipal principal, Guid applicationPublicId, ActivateStudentAccountRequest request, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var user = await GetAuthenticatedUserAsync(principal, cancellationToken);
+        if (user.Role != "applicant" || user.EmailVerifiedAtUtc is null)
+            throw new InvalidOperationException("Only a verified applicant account can activate student access.");
+
+        var email = user.Email.ToLowerInvariant();
+        var application = await db.AdmissionApplications.AsNoTracking()
+            .Where(item => item.PublicId == applicationPublicId && item.Program!.InstitutionId == user.InstitutionId
+                && item.Applicant!.AccountId == user.Id && item.Applicant.InstitutionId == user.InstitutionId)
+            .Select(item => new
+            {
+                item.Status,
+                StudentMatches = item.ConvertedStudent != null && item.ConvertedStudent.Status == "Active"
+                    && item.ConvertedStudent.Program!.InstitutionId == user.InstitutionId && item.ConvertedStudent.Email.ToLower() == email,
+                RequiresMfa = item.Applicant!.Institution!.RequireMfa,
+            })
+            .SingleOrDefaultAsync(cancellationToken) ?? throw new KeyNotFoundException("The application was not found.");
+        if (!string.Equals(application.Status, "Accepted", StringComparison.OrdinalIgnoreCase) || !application.StudentMatches)
+            throw new InvalidOperationException("Student access is available after acceptance and creation of an active student record.");
+        if (application.RequiresMfa && !user.MfaEnabled)
+            throw new InvalidOperationException("Set up an authenticator before activating student access.");
+        if (user.MfaEnabled && (string.IsNullOrWhiteSpace(request.MfaCode) || !IsValidTotp(user, request.MfaCode)))
+            throw new InvalidOperationException("Enter a valid authenticator code.");
+
+        user.Role = "student";
+        var now = DateTime.UtcNow;
+        await db.RefreshSessions.Where(session => session.UserId == user.Id && session.RevokedAtUtc == null)
+            .ExecuteUpdateAsync(update => update.SetProperty(session => session.RevokedAtUtc, now), cancellationToken);
+        var session = await IssueSessionAsync(user, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return session;
+    }
+
     private async Task<LoginResponse> IssueSessionAsync(User user, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
@@ -295,7 +330,7 @@ public sealed class AuthService(
             throw new UnauthorizedAccessException("Authentication is required.");
         }
 
-        return await db.Users.SingleOrDefaultAsync(
+        return await db.Users.Include(item => item.Institution).SingleOrDefaultAsync(
             item => item.PublicId == parsedPublicId && item.InstitutionId == institutionId && item.IsActive,
             cancellationToken) ?? throw new UnauthorizedAccessException("Authentication is required.");
     }

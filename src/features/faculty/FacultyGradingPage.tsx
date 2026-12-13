@@ -1,4 +1,5 @@
 import { getAuthenticatedUser } from "@/shared/api/client";
+import { useWorkflowAccess } from "@/shared/api/workflowApi";
 import { useState } from "react";
 import {
   Check,
@@ -21,8 +22,14 @@ import { PageHeading } from "@/shared/components/PageHeading";
 
 export default function FacultyGradingPage() {
   const client = useQueryClient();
-  const canReview = ["admin", "registrar"].includes(
+  const canAssign = ["admin", "registrar"].includes(
     getAuthenticatedUser()?.role ?? "",
+  );
+  const workflow = useWorkflowAccess();
+  const canApprove = workflow.data?.operations.includes("grading.approve");
+  const canPublish = workflow.data?.operations.includes("grading.publish");
+  const canDecideCorrection = workflow.data?.operations.includes(
+    "grading.decide_correction",
   );
   const query = useQuery({
     queryKey: ["grading-overview"],
@@ -176,6 +183,13 @@ export default function FacultyGradingPage() {
           )
         }
       />
+      {workflow.error && (
+        <ErrorBanner
+          title="Grading permissions are unavailable."
+          message={workflow.error.message}
+          onRetry={() => void workflow.refetch()}
+        />
+      )}
       {query.isError ? (
         <ErrorBanner
           title="Grading data is unavailable."
@@ -250,7 +264,8 @@ export default function FacultyGradingPage() {
                         </td>
                         <td>{correction.reason}</td>
                         <td>
-                          {canReview && correction.status === "Pending" ? (
+                          {canDecideCorrection &&
+                          correction.status === "Pending" ? (
                             <div className="decision-toggle">
                               <Button
                                 className="active"
@@ -365,7 +380,7 @@ export default function FacultyGradingPage() {
                     <p className="editor-subject">
                       {selected.subjectCode} · {selected.subjectTitle}
                     </p>
-                    {canReview && (
+                    {canAssign && (
                       <div className="faculty-assignment">
                         <label className="form-label compact-label">
                           Assigned faculty
@@ -541,7 +556,7 @@ export default function FacultyGradingPage() {
                           Submit for review
                         </Button>
                       )}
-                      {canReview && selected.gradeStatus === "Submitted" && (
+                      {canApprove && selected.gradeStatus === "Submitted" && (
                         <Button
                           className="button primary"
                           disabled={busy}
@@ -550,7 +565,7 @@ export default function FacultyGradingPage() {
                           Approve grades
                         </Button>
                       )}
-                      {canReview && selected.gradeStatus === "Approved" && (
+                      {canPublish && selected.gradeStatus === "Approved" && (
                         <Button
                           className="button primary"
                           disabled={busy}

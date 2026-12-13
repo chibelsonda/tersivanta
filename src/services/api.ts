@@ -79,12 +79,21 @@ export type Admission = {
   type: string;
   submittedAt: string;
   status: string;
+  recommendedAtUtc: string | null;
 };
 export type AdmissionDetail = Admission & {
   email: string;
   phone: string;
   campus: string;
   converted: boolean;
+  studentPublicId: string | null;
+  academicTerm: string | null;
+  recommendedByCurrentUser: boolean;
+  decisions: {
+    decision: string;
+    reason: string | null;
+    decidedAtUtc: string;
+  }[];
   requirements: {
     publicId: string;
     code: string;
@@ -92,6 +101,7 @@ export type AdmissionDetail = Admission & {
     isRequired: boolean;
     status: string;
     verifiedAt: string | null;
+    verificationNote: string | null;
   }[];
   documents: {
     publicId: string;
@@ -121,6 +131,29 @@ export type AdmissionDetail = Admission & {
     notes: string;
     completedAtUtc: string | null;
   }[];
+};
+export type AdmissionRequirementSettings = {
+  publicId: string;
+  code: string;
+  name: string;
+  isRequired: boolean;
+  isActive: boolean;
+  applicantType: string | null;
+};
+export type AdmissionQuota = {
+  termPublicId: string;
+  campusPublicId: string;
+  programPublicId: string;
+  seatLimit: number | null;
+  accepted: number;
+};
+export type AdmissionSettings = {
+  requirements: AdmissionRequirementSettings[];
+  terms: PortalOption[];
+  campuses: PortalOption[];
+  programs: PortalOption[];
+  quotas: AdmissionQuota[];
+  currentTermPublicId: string | null;
 };
 export type EnrollmentOptions = {
   term: { publicId: string; label: string } | null;
@@ -179,6 +212,88 @@ export type FinanceOverview = {
   totals: { assessed: number; paid: number; outstanding: number };
   accounts: FinanceAccount[];
 };
+export type DailyCollectionEntry = {
+  publicId: string;
+  postedAtUtc: string;
+  studentNumber: string;
+  term: string;
+  entryType: "Payment" | "Refund" | "Reversal";
+  reference: string;
+  amount: number;
+  paymentMethod: string | null;
+};
+export type PaymentMethod = {
+  publicId: string;
+  name: string;
+  isActive: boolean;
+};
+export type HostedCheckout = {
+  publicId: string;
+  amount: number;
+  currency: string;
+  status: "Creating" | "Pending" | "Expired" | "Completed" | "Failed";
+  liveMode: boolean;
+  checkoutUrl: string | null;
+  completedAtUtc: string | null;
+  failureReason: string | null;
+};
+export type CheckoutAvailability = { available: boolean; liveMode: boolean };
+export type CheckoutAccount = {
+  balance: number;
+  checkout: HostedCheckout | null;
+};
+export type CheckoutAccountIdentifiers = {
+  studentPublicId: string;
+  academicTermPublicId: string;
+};
+
+export type DailyCollections = {
+  date: string;
+  total: number;
+  payments: number;
+  refunds: number;
+  reversals: number;
+  net: number;
+  items: DailyCollectionEntry[];
+  snapshotToken: string;
+  scope: {
+    campusPublicId: string | null;
+    departmentPublicId: string | null;
+    campusRestricted: boolean;
+    departmentRestricted: boolean;
+    campuses: { publicId: string; name: string }[];
+    departments: { publicId: string; name: string }[];
+  };
+  latestReconciliation: CollectionReconciliation | null;
+  reconciliationNeedsReview: boolean;
+  canReconcile: boolean;
+};
+export type CollectionReconciliation = {
+  publicId: string;
+  revision: number;
+  recordedBy: string;
+  recordedAtUtc: string;
+  entryCount: number;
+  ledgerPayments: number;
+  ledgerRefunds: number;
+  ledgerReversals: number;
+  ledgerNet: number;
+  verifiedNet: number;
+  difference: number;
+  sourceReference: string;
+  notes: string | null;
+};
+export type SaveCollectionReconciliation = {
+  publicId: string;
+  campusPublicId: string | null;
+  departmentPublicId: string | null;
+  date: string;
+  expectedRevision: number;
+  snapshotToken: string;
+  verifiedNet: number;
+  sourceReference: string;
+  notes: string;
+};
 export type FinanceAccountDetail = {
   installments: AssessmentInstallment[];
   assessment: {
@@ -199,6 +314,8 @@ export type FinanceAccountDetail = {
     description: string;
     reference: string;
     amount: number;
+    paymentMethod: string | null;
+    hostedProviderPayment: boolean;
   }[];
   paymentTransactions: {
     publicId: string;
@@ -293,6 +410,7 @@ export type Enrollment = {
   studentNumber: string;
   academicTerm: string;
   totalUnits: number;
+  approvedByCurrentUser: boolean;
   items: {
     publicId: string;
     offeringPublicId: string;
@@ -300,6 +418,41 @@ export type Enrollment = {
     units: number;
     subjectCode?: string | null;
   }[];
+};
+
+export type WorkflowRules = {
+  requireAdmissionRecommendation: boolean;
+  requireIndependentEnrollmentConfirmation: boolean;
+};
+
+export type WorkflowOperation =
+  | "admissions.recommend"
+  | "admissions.decide"
+  | "enrollments.approve"
+  | "enrollments.confirm"
+  | "grading.approve"
+  | "grading.publish"
+  | "grading.decide_correction"
+  | "graduation.decide"
+  | "scholarships.decide"
+  | "scholarships.allocate";
+
+export type WorkflowPermission = {
+  operation: WorkflowOperation;
+  label: string;
+  role: "registrar" | "admission_officer" | "scholarship_officer";
+  allowed: boolean;
+};
+
+export type WorkflowConfiguration = {
+  rules: WorkflowRules;
+  permissions: WorkflowPermission[];
+};
+
+export type WorkflowAccess = {
+  rules: WorkflowRules;
+  operations: WorkflowOperation[];
+  canManage: boolean;
 };
 export type EnrollmentValidation = {
   enrollmentPublicId: string;
@@ -312,6 +465,13 @@ export type EnrollmentValidation = {
     miscellaneousFee: number;
     total: number;
   } | null;
+};
+export type EnrollmentReview = {
+  publicId: string;
+  studentPublicId: string;
+  studentName: string;
+  studentNumber: string;
+  status: "Submitted" | "Approved";
 };
 export type AcademicCatalog = {
   institution: { publicId: string; name: string; type: string };
@@ -552,7 +712,16 @@ export type ApplicantApplication = {
   publicId: string;
   applicationNumber: string;
   status: string;
-  requirements: { name: string; required: boolean; status: string }[];
+  requirements: {
+    code: string;
+    name: string;
+    required: boolean;
+    status: string;
+  }[];
+  canActivateStudent: boolean;
+  requiresAuthenticatorSetup: boolean;
+  requiresAuthenticatorCode: boolean;
+  decisionReason: string | null;
   documents: {
     publicId: string;
     name: string;
@@ -585,6 +754,7 @@ export type StudentPortal = {
   }[];
   grades: { subject: string; term: string; grade: number; remarks: string }[];
   statements: {
+    academicTermPublicId: string;
     term: string;
     assessed: number;
     balance: number;
@@ -745,6 +915,7 @@ export type PaymentReceipt = {
   reference: string;
   amount: number;
   postedAt: string;
+  paymentMethod: string | null;
 };
 
 export type ScholarshipPolicy = {

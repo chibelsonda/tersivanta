@@ -1,16 +1,52 @@
-import type { Admission, AdmissionDetail } from "@/services/api";
+import type {
+  Admission,
+  AdmissionDetail,
+  AdmissionQuota,
+  AdmissionRequirementSettings,
+  AdmissionSettings,
+} from "@/services/api";
 import { request, requestBlob } from "@/shared/api/client";
 
 export const admissionsApi = {
-  admissions: () =>
-    request<{ items: Admission[]; total: number }>("/admissions?pageSize=25"),
+  admissions: (page: number, signal: AbortSignal) =>
+    request<{ items: Admission[]; total: number }>(
+      `/admissions?page=${page}&pageSize=25`,
+      { signal },
+    ),
   admission: (publicId: string) =>
     request<AdmissionDetail>(`/admissions/${publicId}`),
-  verifyAdmissionRequirement: (publicId: string, requirementPublicId: string) =>
+  settings: (term: string, signal: AbortSignal) =>
+    request<AdmissionSettings>(
+      `/admissions/settings${term ? `?termPublicId=${encodeURIComponent(term)}` : ""}`,
+      { signal },
+    ),
+  saveRequirement: (
+    payload: Omit<AdmissionRequirementSettings, "publicId"> & {
+      publicId?: string;
+    },
+  ) =>
+    request<AdmissionRequirementSettings>("/admissions/settings/requirements", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  saveQuota: (payload: Omit<AdmissionQuota, "accepted">) =>
+    request<AdmissionQuota>("/admissions/settings/quotas", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  verifyAdmissionRequirement: (
+    publicId: string,
+    requirementPublicId: string,
+    note?: string,
+  ) =>
     request<AdmissionDetail>(
       `/admissions/${publicId}/requirements/${requirementPublicId}/verify`,
-      { method: "POST" },
+      { method: "POST", body: JSON.stringify({ note }) },
     ),
+  recommendAcceptance: (publicId: string) =>
+    request<AdmissionDetail>(`/admissions/${publicId}/recommendation`, {
+      method: "POST",
+    }),
   decideAdmission: (publicId: string, decision: string, reason?: string) =>
     request<AdmissionDetail>(`/admissions/${publicId}/decision`, {
       method: "POST",

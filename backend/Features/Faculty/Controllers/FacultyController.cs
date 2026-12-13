@@ -2,6 +2,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Tersivanta.Api.Common.Api;
+using Tersivanta.Api.Common.Security;
 using Tersivanta.Api.Common.Validation;
 using Tersivanta.Api.Features.Faculty.Requests;
 using Tersivanta.Api.Features.Faculty.Responses;
@@ -41,7 +42,7 @@ public sealed class FacultyController(FacultyGradingService service) : BaseApiCo
         return CreatedResponse(await service.CreateCorrectionAsync(User, offeringPublicId, studentPublicId, request, cancellationToken), "Grade correction submitted for review.");
     }
 
-    [Authorize(Roles = "registrar,admin")]
+    [Authorize(Policy = WorkflowPermissions.DecideGradeCorrection)]
     [HttpPost("grade-corrections/{publicId:guid}/decision")]
     [ProducesResponseType<ApiResponse<GradeCorrectionResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> DecideCorrection(Guid publicId, DecideGradeCorrectionRequest request, IValidator<DecideGradeCorrectionRequest> validator, CancellationToken cancellationToken)
@@ -56,12 +57,12 @@ public sealed class FacultyController(FacultyGradingService service) : BaseApiCo
     public async Task<IActionResult> Submit(Guid offeringPublicId, CancellationToken cancellationToken) => OkResponse(await service.SubmitAsync(User, offeringPublicId, cancellationToken), "Grades submitted for review.");
 
     [HttpPost("offerings/{offeringPublicId:guid}/approve")]
-    [Authorize(Roles = "admin,registrar")]
+    [Authorize(Policy = WorkflowPermissions.ApproveGrades)]
     [ProducesResponseType<ApiResponse<GradingActionResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Approve(Guid offeringPublicId, CancellationToken cancellationToken) => OkResponse(await service.ApproveAsync(User, offeringPublicId, cancellationToken), "Grades approved.");
 
     [HttpPost("offerings/{offeringPublicId:guid}/publish")]
-    [Authorize(Roles = "admin,registrar")]
+    [Authorize(Policy = WorkflowPermissions.PublishGrades)]
     [ProducesResponseType<ApiResponse<GradingActionResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Publish(Guid offeringPublicId, CancellationToken cancellationToken) => OkResponse(await service.PublishAsync(User, offeringPublicId, cancellationToken), "Grades published.");
 }

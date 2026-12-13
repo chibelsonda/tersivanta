@@ -1,4 +1,7 @@
 import { Link } from "react-router-dom";
+import DailyCollectionsPanel from "@/features/finance/DailyCollectionsPanel";
+import HostedCheckoutPanel from "@/features/finance/HostedCheckoutPanel";
+import PaymentMethodsPanel from "@/features/finance/PaymentMethodsPanel";
 import InstallmentPlan from "@/features/finance/InstallmentPlan";
 import TuitionSchedules from "@/features/finance/TuitionSchedules";
 import { getAuthenticatedUser } from "@/shared/api/client";
@@ -19,6 +22,7 @@ export default function FinancePage() {
     queryFn: financeApi.financeOverview,
   });
   const [selectedId, setSelectedId] = useState("");
+  const [paymentMethodId, setPaymentMethodId] = useState("");
   const role = getAuthenticatedUser()?.role;
   const canManage = role === "admin" || role === "accounting";
   const [correction, setCorrection] = useState<{
@@ -30,8 +34,6 @@ export default function FinancePage() {
   }>();
   const [amount, setAmount] = useState("");
   const [reference, setReference] = useState("");
-  const [provider, setProvider] = useState("demo-gateway");
-  const [externalPaymentId, setExternalPaymentId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -44,12 +46,21 @@ export default function FinancePage() {
       financeApi.financeAccount(selectedId, query.data!.term!.publicId),
     enabled: Boolean(selectedId && query.data?.term?.publicId),
   });
+  const paymentMethods = useQuery({
+    queryKey: ["finance-payment-methods", "active"],
+    queryFn: ({ signal }) => financeApi.paymentMethods(signal),
+    enabled: Boolean(selectedId),
+  });
+  const retiredMethod =
+    paymentMethodId &&
+    paymentMethods.data &&
+    !paymentMethods.data.some((method) => method.publicId === paymentMethodId);
   function select(account: FinanceAccount) {
     setSelectedId(account.studentPublicId);
     setAmount(account.outstanding > 0 ? account.outstanding.toFixed(2) : "");
     setReference("");
+    setPaymentMethodId("");
     setCorrection(undefined);
-    setExternalPaymentId("");
     setError("");
     setSuccess("");
   }
@@ -59,11 +70,17 @@ export default function FinancePage() {
     setSuccess("");
     try {
       await action();
-      await client.invalidateQueries({ queryKey: ["finance-overview"] });
-      if (selectedId)
-        await client.invalidateQueries({
-          queryKey: ["finance-account", selectedId],
-        });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["finance-overview"] }),
+        client.invalidateQueries({ queryKey: ["daily-collections"] }),
+        client.invalidateQueries({
+          queryKey: ["checkout-account", selectedId],
+        }),
+        selectedId &&
+          client.invalidateQueries({
+            queryKey: ["finance-account", selectedId],
+          }),
+      ]);
     } catch (err) {
       setError(
         err instanceof Error
@@ -92,6 +109,8 @@ export default function FinancePage() {
       {canManage && query.data?.term && (
         <TuitionSchedules term={query.data.term.publicId} />
       )}
+      {canManage && <DailyCollectionsPanel />}
+      {role === "admin" && <PaymentMethodsPanel />}
       {query.isError ? (
         <ErrorBanner
           title="Finance data is unavailable."
@@ -260,10 +279,48 @@ export default function FinancePage() {
                           onChange={(event) => setReference(event.target.value)}
                         />
                       </label>
+                      {paymentMethods.error && (
+                        <ErrorBanner
+                          title="Payment methods are unavailable."
+                          message={paymentMethods.error.message}
+                          onRetry={() => void paymentMethods.refetch()}
+                        />
+                      )}
+                      {((paymentMethods.data?.length ?? 0) > 0 ||
+                        paymentMethodId) && (
+                        <label className="form-label compact-label">
+                          Payment method
+                          <Select
+                            aria-label="Payment method"
+                            value={paymentMethodId}
+                            onChange={(event) =>
+                              setPaymentMethodId(event.target.value)
+                            }
+                          >
+                            <option value="">Unspecified</option>
+                            {retiredMethod && (
+                              <option value={paymentMethodId} disabled>
+                                Retired method
+                              </option>
+                            )}
+                            {paymentMethods.data?.map((method) => (
+                              <option
+                                key={method.publicId}
+                                value={method.publicId}
+                              >
+                                {method.name}
+                              </option>
+                            ))}
+                          </Select>
+                        </label>
+                      )}
                       <Button
                         className="button primary full"
                         disabled={
-                          busy || selected.outstanding <= 0 || !reference
+                          busy ||
+                          selected.outstanding <= 0 ||
+                          !reference ||
+                          Boolean(retiredMethod)
                         }
                         onClick={() =>
                           run(async () => {
@@ -273,6 +330,8 @@ export default function FinancePage() {
                               amount: Number(amount),
                               reference,
                               idempotencyKey: `payment-${reference.trim()}`,
+                              paymentMethodPublicId:
+                                paymentMethodId || undefined,
                             });
                             setSuccess("Payment posted to the student ledger.");
                           })
@@ -281,54 +340,12 @@ export default function FinancePage() {
                         <Banknote size={15} /> Post payment
                       </Button>
                     </div>
-                    <div className="finance-section">
-                      <p className="eyebrow">PAYMENT INTEGRATION</p>
-                      <label className="form-label compact-label">
-                        Provider
-                        <Input
-                          value={provider}
-                          maxLength={40}
-                          onChange={(event) => setProvider(event.target.value)}
-                        />
-                      </label>
-                      <label className="form-label compact-label">
-                        External payment ID
-                        <Input
-                          value={externalPaymentId}
-                          placeholder="gateway-payment-001"
-                          maxLength={120}
-                          onChange={(event) =>
-                            setExternalPaymentId(event.target.value)
-                          }
-                        />
-                      </label>
-                      <Button
-                        className="button secondary full"
-                        disabled={
-                          busy ||
-                          selected.outstanding <= 0 ||
-                          !provider.trim() ||
-                          !externalPaymentId.trim()
-                        }
-                        onClick={() =>
-                          run(async () => {
-                            await financeApi.createPaymentIntent({
-                              studentPublicId: selected.studentPublicId,
-                              academicTermPublicId: query.data!.term!.publicId,
-                              amount: Number(amount),
-                              provider,
-                              externalPaymentId,
-                              idempotencyKey: `intent-${provider.trim()}-${externalPaymentId.trim()}`,
-                            });
-                            setSuccess(
-                              "Payment intent created. The provider webhook will post it to the ledger after settlement.",
-                            );
-                          })
-                        }
-                      >
-                        <WalletCards size={15} /> Create payment intent
-                      </Button>
-                    </div>
+                    {detail.data?.assessment && query.data.term && (
+                      <HostedCheckoutPanel
+                        studentPublicId={selected.studentPublicId}
+                        academicTermPublicId={query.data.term.publicId}
+                      />
+                    )}
                     {detail.data?.assessment && (
                       <InstallmentPlan
                         key={detail.data.assessment.publicId}
@@ -347,6 +364,8 @@ export default function FinancePage() {
                               <small>
                                 {entry.reference || entry.description} ·{" "}
                                 {date(entry.postedAt)}
+                                {entry.paymentMethod &&
+                                  ` · ${entry.paymentMethod}`}
                               </small>
                             </span>
                             <b
@@ -364,22 +383,31 @@ export default function FinancePage() {
                                 Receipt
                               </Link>
                             )}
-                            {canManage && entry.entryType === "Payment" && (
-                              <Button
-                                className="button secondary compact"
-                                onClick={() =>
-                                  setCorrection({
-                                    payment: entry.publicId,
-                                    action: "refund",
-                                    reason: "",
-                                    amount: "",
-                                    key: crypto.randomUUID(),
-                                  })
-                                }
-                              >
-                                Correct payment
-                              </Button>
-                            )}
+                            {canManage &&
+                              entry.entryType === "Payment" &&
+                              entry.hostedProviderPayment && (
+                                <span className="text-xs text-slate-600 dark:text-slate-300">
+                                  Provider refund required
+                                </span>
+                              )}
+                            {canManage &&
+                              entry.entryType === "Payment" &&
+                              !entry.hostedProviderPayment && (
+                                <Button
+                                  className="button secondary compact"
+                                  onClick={() =>
+                                    setCorrection({
+                                      payment: entry.publicId,
+                                      action: "refund",
+                                      reason: "",
+                                      amount: "",
+                                      key: crypto.randomUUID(),
+                                    })
+                                  }
+                                >
+                                  Correct payment
+                                </Button>
+                              )}
                           </div>
                         ))}
                       </div>
@@ -485,7 +513,10 @@ export default function FinancePage() {
                               <span>
                                 <strong>{item.status}</strong>
                                 <small>
-                                  {item.provider} · {item.externalPaymentId}
+                                  {item.provider === "paymongo-hosted"
+                                    ? "PayMongo"
+                                    : item.provider}{" "}
+                                  · {item.externalPaymentId}
                                 </small>
                               </span>
                               <b>{money(item.amount)}</b>

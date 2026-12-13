@@ -27,6 +27,9 @@ public sealed class LedgerEntry : EntityBase
     public required string IdempotencyKey { get; set; }
     public long? CorrectsPaymentId { get; set; }
     public LedgerEntry? CorrectsPayment { get; set; }
+    public long? PaymentMethodId { get; set; }
+    public PaymentMethod? PaymentMethod { get; set; }
+    public string? PaymentMethodName { get; set; }
     public string Reference { get; set; } = "";
     public DateTime PostedAtUtc { get; set; } = DateTime.UtcNow;
     public Student? Student { get; set; }
@@ -45,6 +48,12 @@ public sealed class PaymentTransaction : EntityBase
     public string Status { get; set; } = "Pending";
     public string? FailureReason { get; set; }
     public DateTime? CompletedAtUtc { get; set; }
+    public bool? HostedCheckoutLiveMode { get; set; }
+    public string? HostedCheckoutUrl { get; set; }
+    public string? HostedCheckoutReturnUrl { get; set; }
+    public string[]? HostedCheckoutMethods { get; set; }
+    public string? HostedCheckoutKeyFingerprint { get; set; }
+    public string? ProviderPaymentId { get; set; }
     public Student? Student { get; set; }
     public AcademicTerm? AcademicTerm { get; set; }
 }

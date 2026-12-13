@@ -14,6 +14,8 @@ public sealed class Institution : EntityBase
     public bool RequireMfa { get; set; }
     public bool AllowApplicantRegistration { get; set; }
     public bool AllowSelfEnrollment { get; set; }
+    public bool RequireAdmissionRecommendation { get; set; }
+    public bool RequireIndependentEnrollmentConfirmation { get; set; }
     public decimal GradeMinimum { get; set; }
     public decimal GradeMaximum { get; set; } = 100;
     public decimal PassingGrade { get; set; } = 75;

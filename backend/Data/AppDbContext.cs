@@ -43,6 +43,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IHttpCo
     public DbSet<Applicant> Applicants => Set<Applicant>();
     public DbSet<AdmissionApplication> AdmissionApplications => Set<AdmissionApplication>();
     public DbSet<AdmissionRequirement> AdmissionRequirements => Set<AdmissionRequirement>();
+    public DbSet<AdmissionQuota> AdmissionQuotas => Set<AdmissionQuota>();
     public DbSet<ApplicationRequirement> ApplicationRequirements => Set<ApplicationRequirement>();
     public DbSet<AdmissionDecision> AdmissionDecisions => Set<AdmissionDecision>();
     public DbSet<AdmissionDocument> AdmissionDocuments => Set<AdmissionDocument>();
@@ -58,6 +59,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IHttpCo
     public DbSet<AssessmentInstallment> AssessmentInstallments => Set<AssessmentInstallment>();
     public DbSet<TuitionFeeSchedule> TuitionFeeSchedules => Set<TuitionFeeSchedule>();
     public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
+    public DbSet<CollectionReconciliation> CollectionReconciliations => Set<CollectionReconciliation>();
+    public DbSet<PaymentMethod> PaymentMethods => Set<PaymentMethod>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<User> Users => Set<User>();
     public DbSet<RefreshSession> RefreshSessions => Set<RefreshSession>();
@@ -79,11 +82,16 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IHttpCo
     public DbSet<Clearance> Clearances => Set<Clearance>();
     public DbSet<ServiceAnnouncement> ServiceAnnouncements => Set<ServiceAnnouncement>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+    public DbSet<WorkflowRolePermission> WorkflowRolePermissions => Set<WorkflowRolePermission>();
     public DbSet<WorkflowNotification> WorkflowNotifications => Set<WorkflowNotification>();
     public DbSet<ImportRun> ImportRuns => Set<ImportRun>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<WorkflowRolePermission>().HasKey(entry => new { entry.InstitutionId, entry.Operation, entry.Role });
+        modelBuilder.Entity<WorkflowRolePermission>().HasOne(entry => entry.Institution).WithMany().OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<WorkflowRolePermission>().Property(entry => entry.Operation).HasMaxLength(64);
+        modelBuilder.Entity<WorkflowRolePermission>().Property(entry => entry.Role).HasMaxLength(64);
         modelBuilder.Entity<College>().HasIndex(item => new { item.InstitutionId, item.Code }).IsUnique();
         modelBuilder.Entity<Department>().HasIndex(item => new { item.InstitutionId, item.Code }).IsUnique();
         modelBuilder.Entity<College>().HasOne(item => item.Institution).WithMany().OnDelete(DeleteBehavior.Restrict);
@@ -215,6 +223,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IHttpCo
         modelBuilder.Entity<AdmissionApplication>().HasIndex(x => new { x.ApplicantId, x.ProgramId, x.CampusId, x.AcademicTermId }).IsUnique();
         modelBuilder.Entity<AdmissionApplication>().HasOne(x => x.AcademicTerm).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<AdmissionRequirement>().HasIndex(x => new { x.InstitutionId, x.Code }).IsUnique();
+        modelBuilder.Entity<AdmissionQuota>().HasQueryFilter(quota => (CampusScope == null || quota.CampusId == CampusScope)
+            && (DepartmentScope == null || quota.Program!.DepartmentId == DepartmentScope));
+        modelBuilder.Entity<AdmissionQuota>().HasIndex(x => new { x.AcademicTermId, x.CampusId, x.ProgramId }).IsUnique();
+        modelBuilder.Entity<AdmissionQuota>().HasOne(x => x.AcademicTerm).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<AdmissionQuota>().HasOne(x => x.Campus).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<AdmissionQuota>().HasOne(x => x.Program).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<ApplicationRequirement>().HasIndex(x => new { x.AdmissionApplicationId, x.AdmissionRequirementId }).IsUnique();
         modelBuilder.Entity<AdmissionDocument>().HasIndex(x => new { x.AdmissionApplicationId, x.DocumentType, x.FileName }).IsUnique();
         modelBuilder.Entity<AdmissionExam>().HasIndex(x => new { x.AdmissionApplicationId, x.ScheduledAtUtc });
@@ -223,8 +237,32 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IHttpCo
         modelBuilder.Entity<EnrollmentItem>().HasIndex(x => new { x.EnrollmentId, x.ClassOfferingId }).IsUnique();
         modelBuilder.Entity<Assessment>().HasIndex(x => new { x.StudentId, x.AcademicTermId }).IsUnique();
         modelBuilder.Entity<LedgerEntry>().HasIndex(x => x.IdempotencyKey).IsUnique();
+        modelBuilder.Entity<LedgerEntry>().HasIndex(x => new { x.PostedAtUtc, x.Id });
+        modelBuilder.Entity<CollectionReconciliation>().HasIndex(item => item.PublicId).IsUnique();
+        modelBuilder.Entity<CollectionReconciliation>().HasIndex(item => new { item.InstitutionId, item.CampusId, item.DepartmentId, item.Date, item.Revision })
+            .IsUnique().AreNullsDistinct(false);
+        modelBuilder.Entity<CollectionReconciliation>().HasOne(item => item.Institution).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<CollectionReconciliation>().HasOne(item => item.Campus).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<CollectionReconciliation>().HasOne(item => item.Department).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<CollectionReconciliation>().HasOne(item => item.RecordedBy).WithMany().HasForeignKey(item => item.RecordedByUserId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<CollectionReconciliation>().Property(item => item.SnapshotToken).HasMaxLength(64);
+        modelBuilder.Entity<CollectionReconciliation>().Property(item => item.SourceReference).HasMaxLength(120);
+        modelBuilder.Entity<CollectionReconciliation>().Property(item => item.Notes).HasMaxLength(500);
+        modelBuilder.Entity<CollectionReconciliation>().Property(item => item.LedgerPayments).HasPrecision(20, 2);
+        modelBuilder.Entity<CollectionReconciliation>().Property(item => item.LedgerRefunds).HasPrecision(20, 2);
+        modelBuilder.Entity<CollectionReconciliation>().Property(item => item.LedgerReversals).HasPrecision(20, 2);
+        modelBuilder.Entity<CollectionReconciliation>().Property(item => item.VerifiedNet).HasPrecision(14, 2);
         modelBuilder.Entity<PaymentTransaction>().HasIndex(x => x.IdempotencyKey).IsUnique();
         modelBuilder.Entity<PaymentTransaction>().HasIndex(x => new { x.Provider, x.ExternalPaymentId }).IsUnique();
+        modelBuilder.Entity<PaymentTransaction>().HasIndex(item => item.PublicId).IsUnique();
+        modelBuilder.Entity<PaymentTransaction>().HasIndex(item => new { item.StudentId, item.AcademicTermId });
+        modelBuilder.Entity<PaymentTransaction>().HasIndex(item => new { item.StudentId, item.AcademicTermId }, "IX_PaymentTransactions_OpenCheckout")
+            .IsUnique()
+            .HasFilter("\"HostedCheckoutLiveMode\" IS NOT NULL AND \"Status\" IN ('Creating', 'Pending')");
+        modelBuilder.Entity<PaymentTransaction>().HasIndex(item => new { item.Provider, item.ProviderPaymentId }).IsUnique();
+        modelBuilder.Entity<PaymentTransaction>().Property(item => item.ProviderPaymentId).HasMaxLength(120);
+        modelBuilder.Entity<PaymentTransaction>().Property(item => item.HostedCheckoutKeyFingerprint).HasMaxLength(64);
+        modelBuilder.Entity<PaymentTransaction>().Property<uint>("RowVersion").IsRowVersion();
         modelBuilder.Entity<ScholarshipPolicyVersion>().HasIndex(item => new { item.ScholarshipProgramId, item.Version }).IsUnique();
         modelBuilder.Entity<ScholarshipPolicyVersion>().HasOne(item => item.ScholarshipProgram).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<ScholarshipPolicyVersion>().Property(item => item.MaximumAward).HasPrecision(14, 2);
@@ -261,6 +299,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IHttpCo
         modelBuilder.Entity<Assessment>().Property(item => item.FixedTuition).HasPrecision(14, 2);
         modelBuilder.Entity<Assessment>().Property(item => item.MiscellaneousFee).HasPrecision(14, 2);
         modelBuilder.Entity<LedgerEntry>().HasOne(item => item.CorrectsPayment).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<LedgerEntry>().HasOne(item => item.PaymentMethod).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<LedgerEntry>().Property(item => item.PaymentMethodName).HasMaxLength(80);
+        modelBuilder.Entity<PaymentMethod>().HasOne(item => item.Institution).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<PaymentMethod>().HasIndex(item => item.PublicId).IsUnique();
+        modelBuilder.Entity<PaymentMethod>().HasIndex(item => new { item.InstitutionId, item.NormalizedName }).IsUnique();
+        modelBuilder.Entity<PaymentMethod>().Property(item => item.Name).HasMaxLength(80);
+        modelBuilder.Entity<PaymentMethod>().Property(item => item.NormalizedName).HasMaxLength(80);
+        modelBuilder.Entity<PaymentMethod>().Property<uint>("RowVersion").IsRowVersion();
         modelBuilder.Entity<AssessmentInstallment>().HasOne(item => item.Assessment).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<AssessmentInstallment>().HasIndex(item => new { item.AssessmentId, item.Sequence }).IsUnique();
         modelBuilder.Entity<AssessmentInstallment>().Property(item => item.Amount).HasPrecision(14, 2);
@@ -319,6 +365,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IHttpCo
         modelBuilder.Entity<AdmissionRequirement>().HasOne(x => x.Institution).WithMany().HasForeignKey(x => x.InstitutionId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<ApplicationRequirement>().HasOne(x => x.AdmissionApplication).WithMany(x => x.Requirements).HasForeignKey(x => x.AdmissionApplicationId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<ApplicationRequirement>().HasOne(x => x.AdmissionRequirement).WithMany().HasForeignKey(x => x.AdmissionRequirementId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ApplicationRequirement>().HasOne(x => x.EvidenceDocument).WithMany().OnDelete(DeleteBehavior.NoAction);
         modelBuilder.Entity<AdmissionDecision>().HasOne(x => x.AdmissionApplication).WithMany(x => x.Decisions).HasForeignKey(x => x.AdmissionApplicationId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<AdmissionDocument>().HasOne(x => x.AdmissionApplication).WithMany(x => x.Documents).HasForeignKey(x => x.AdmissionApplicationId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<AdmissionExam>().Property(x => x.Score).HasPrecision(5, 2);

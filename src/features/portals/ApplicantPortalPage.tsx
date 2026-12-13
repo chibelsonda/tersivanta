@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
+import { ActivateStudentPanel } from "@/features/portals/ActivateStudentPanel";
 import { portalApi } from "@/features/portals/portalApi";
 import { ErrorBanner, LoadingBlock } from "@/shared/components/AsyncState";
 import { Button, Input, Select } from "@/shared/components/FormControls";
@@ -115,7 +116,12 @@ export default function ApplicantPortalPage() {
                 <h3 className="font-semibold">New application</h3>
                 <label className="form-label">
                   Campus
-                  <Select className="input" name="campus" required>
+                  <Select
+                    className="input"
+                    name="campus"
+                    aria-label="Campus"
+                    required
+                  >
                     <option value="">Select campus</option>
                     {portal.data.campuses.map((item) => (
                       <option key={item.publicId} value={item.publicId}>
@@ -126,7 +132,12 @@ export default function ApplicantPortalPage() {
                 </label>
                 <label className="form-label">
                   Program
-                  <Select className="input" name="program" required>
+                  <Select
+                    className="input"
+                    name="program"
+                    aria-label="Program"
+                    required
+                  >
                     <option value="">Select program</option>
                     {portal.data.programs.map((item) => (
                       <option key={item.publicId} value={item.publicId}>
@@ -176,11 +187,22 @@ export default function ApplicantPortalPage() {
                   {application.data.applicationNumber} ·{" "}
                   {application.data.status}
                 </p>
+                {application.data.decisionReason && (
+                  <p className="mt-1 text-sm">
+                    {application.data.decisionReason}
+                  </p>
+                )}
               </div>
+              {application.data.canActivateStudent && (
+                <ActivateStudentPanel
+                  key={application.data.publicId}
+                  application={application.data}
+                />
+              )}
               <div>
                 <h3 className="font-semibold">Requirements</h3>
                 {application.data.requirements.map((item) => (
-                  <p key={item.name} className="text-sm">
+                  <p key={item.code} className="text-sm">
                     {item.name}
                     {item.required ? " (required)" : ""} · {item.status}
                   </p>
@@ -231,7 +253,9 @@ export default function ApplicantPortalPage() {
                   </label>
                   <datalist id="applicant-document-types">
                     {application.data.requirements.map((item) => (
-                      <option key={item.name} value={item.name} />
+                      <option key={item.code} value={item.code}>
+                        {item.name}
+                      </option>
                     ))}
                   </datalist>
                   <label className="form-label">

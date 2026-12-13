@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using FluentValidation;
 using Tersivanta.Api.Common.Api;
+using Tersivanta.Api.Common.Security;
 using Tersivanta.Api.Common.Validation;
 using Tersivanta.Api.Features.Enrollments.Requests;
 using Tersivanta.Api.Features.Enrollments.Responses;
@@ -12,6 +13,11 @@ namespace Tersivanta.Api.Features.Enrollments.Controllers;
 [ApiController, Authorize(Roles = "admin,registrar,student"), Route("api/v1/enrollments")]
 public sealed class EnrollmentsController(EnrollmentService service) : BaseApiController
 {
+    [HttpGet("review"), Authorize(Roles = "admin,registrar")]
+    [ProducesResponseType<ApiResponse<PagedResponse<EnrollmentReviewResponse>>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Review([FromQuery] int page = 1, [FromQuery] int pageSize = 25, CancellationToken cancellationToken = default) =>
+        OkResponse(await service.ListForReviewAsync(User, page, pageSize, cancellationToken));
+
     [HttpGet("options")]
     [ProducesResponseType<ApiResponse<EnrollmentOptionsResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Options(CancellationToken cancellationToken) => OkResponse(await service.GetOptionsAsync(User, cancellationToken));
@@ -32,7 +38,7 @@ public sealed class EnrollmentsController(EnrollmentService service) : BaseApiCo
         return result is null ? NotFoundResponse<object>("Enrollment not found.") : OkResponse(result);
     }
 
-    [HttpPost("{publicId:guid}/confirm"), Authorize(Roles = "admin,registrar")]
+    [HttpPost("{publicId:guid}/confirm"), Authorize(Policy = WorkflowPermissions.ConfirmEnrollment)]
     [ProducesResponseType<ApiResponse<EnrollmentResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Confirm(Guid publicId, CancellationToken cancellationToken) => OkResponse(await service.ConfirmAsync(User, publicId, cancellationToken), "Enrollment confirmed.");
 
@@ -52,7 +58,7 @@ public sealed class EnrollmentsController(EnrollmentService service) : BaseApiCo
     public async Task<IActionResult> Submit(Guid publicId, CancellationToken cancellationToken) => OkResponse(await service.SubmitAsync(User, publicId, cancellationToken), "Enrollment submitted for approval.");
 
     [HttpPost("{publicId:guid}/approve")]
-    [Authorize(Roles = "registrar,admin")]
+    [Authorize(Policy = WorkflowPermissions.ApproveEnrollment)]
     [ProducesResponseType<ApiResponse<EnrollmentResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Approve(Guid publicId, CancellationToken cancellationToken) => OkResponse(await service.ApproveAsync(User, publicId, cancellationToken), "Enrollment approved.");
 

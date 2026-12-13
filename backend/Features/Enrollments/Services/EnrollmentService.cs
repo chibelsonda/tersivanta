@@ -3,6 +3,8 @@ using System.Security.Claims;
 using Tersivanta.Api.Features.Academic.Entities;
 using Tersivanta.Api.Features.Enrollments.Requests;
 using Microsoft.EntityFrameworkCore;
+using Tersivanta.Api.Common.Api;
+using Tersivanta.Api.Common.Security;
 using Tersivanta.Api.Data;
 using Tersivanta.Api.Features.Notifications.Services;
 using Tersivanta.Api.Features.Enrollments.Entities;
@@ -10,11 +12,31 @@ using Tersivanta.Api.Features.Enrollments.Responses;
 using Tersivanta.Api.Features.Students.Entities;
 using Tersivanta.Api.Features.Finance.Services;
 using Tersivanta.Api.Features.Finance.Responses;
+using Tersivanta.Api.Features.Administration.Services;
 
 namespace Tersivanta.Api.Features.Enrollments.Services;
 
-public sealed class EnrollmentService(AppDbContext db, TuitionScheduleService tuitionSchedules, NotificationService notifications)
+public sealed class EnrollmentService(AppDbContext db, TuitionScheduleService tuitionSchedules, NotificationService notifications, WorkflowAccessService workflow)
 {
+    public async Task<PagedResponse<EnrollmentReviewResponse>> ListForReviewAsync(ClaimsPrincipal user, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var institutionId = RequireInstitutionId(user);
+        var canApprove = await workflow.AllowsAsync(user, WorkflowPermissions.ApproveEnrollment, cancellationToken);
+        var canConfirm = await workflow.AllowsAsync(user, WorkflowPermissions.ConfirmEnrollment, cancellationToken);
+        page = Math.Clamp(page, 1, int.MaxValue / 100);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
+        var query = AccessibleEnrollments(user, institutionId).AsNoTracking().Where(item => item.AcademicTerm!.IsCurrent
+            && ((canApprove && item.Status == "Submitted") || (canConfirm && item.Status == "Approved")));
+        var total = await query.LongCountAsync(cancellationToken);
+        var items = await query.OrderBy(item => item.CreatedAtUtc).ThenBy(item => item.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(item => new EnrollmentReviewResponse(item.PublicId, item.Student!.PublicId,
+                item.Student.FirstName + " " + item.Student.LastName, item.Student.StudentNumber, item.Status))
+            .ToListAsync(cancellationToken);
+        return new(items, total);
+    }
+
     public async Task<EnrollmentOptionsResponse> GetOptionsAsync(ClaimsPrincipal user, CancellationToken cancellationToken)
     {
         var institutionId = RequireInstitutionId(user);
@@ -38,18 +60,18 @@ public sealed class EnrollmentService(AppDbContext db, TuitionScheduleService tu
             .Include(x => x.Items)
             .ThenInclude(x => x.ClassOffering)
             .SingleOrDefaultAsync(x => x.StudentId == student.Id && x.AcademicTermId == term.Id, cancellationToken);
-        if (existing is not null) return ToResponse(existing, student, term);
+        if (existing is not null) return ToResponse(user, existing, student, term);
         var enrollment = new Enrollment { StudentId = student.Id, AcademicTermId = term.Id };
         db.Enrollments.Add(enrollment);
         await db.SaveChangesAsync(cancellationToken);
-        return ToResponse(enrollment, student, term);
+        return ToResponse(user, enrollment, student, term);
     }
 
     public async Task<EnrollmentResponse?> GetAsync(ClaimsPrincipal user, Guid publicId, CancellationToken cancellationToken)
     {
         var institutionId = RequireInstitutionId(user);
         var enrollment = await AccessibleEnrollments(user, institutionId).Include(x => x.Student).Include(x => x.AcademicTerm).Include(x => x.Items).ThenInclude(x => x.ClassOffering).ThenInclude(x => x!.Subject).AsNoTracking().SingleOrDefaultAsync(x => x.PublicId == publicId && x.AcademicTerm!.InstitutionId == institutionId, cancellationToken);
-        return enrollment is null ? null : ToResponse(enrollment, enrollment.Student!, enrollment.AcademicTerm!);
+        return enrollment is null ? null : ToResponse(user, enrollment, enrollment.Student!, enrollment.AcademicTerm!);
     }
 
     public async Task<EnrollmentResponse> AddItemAsync(ClaimsPrincipal user, Guid publicId, Guid offeringPublicId, CancellationToken cancellationToken)
@@ -64,7 +86,7 @@ public sealed class EnrollmentService(AppDbContext db, TuitionScheduleService tu
             ?? throw new KeyNotFoundException("Class offering was not found.");
         if (offering.AcademicTermId != enrollment.AcademicTermId || (offering.CampusId is long campusId && campusId != enrollment.Student!.CampusId))
             throw new InvalidOperationException("The offering is outside the student’s term or campus.");
-        if (enrollment.Items.Any(x => x.ClassOfferingId == offering.Id)) return ToResponse(enrollment, enrollment.Student!, enrollment.AcademicTerm!);
+        if (enrollment.Items.Any(x => x.ClassOfferingId == offering.Id)) return ToResponse(user, enrollment, enrollment.Student!, enrollment.AcademicTerm!);
         if (enrollment.Items.Any(x => x.ClassOffering!.SubjectId == offering.SubjectId))
             throw new InvalidOperationException("This enrollment already includes the subject in another section.");
         if (offering.ReservedSeats >= offering.Capacity) throw new InvalidOperationException("This class has no available seats.");
@@ -72,7 +94,7 @@ public sealed class EnrollmentService(AppDbContext db, TuitionScheduleService tu
         enrollment.Items.Add(new EnrollmentItem { ClassOfferingId = offering.Id, ClassOffering = offering, Units = offering.Subject!.Units });
         enrollment.TotalUnits += offering.Subject.Units;
         await db.SaveChangesAsync(cancellationToken);
-        return ToResponse(enrollment, enrollment.Student!, enrollment.AcademicTerm!);
+        return ToResponse(user, enrollment, enrollment.Student!, enrollment.AcademicTerm!);
     }
 
     public async Task<EnrollmentResponse> RemoveItemAsync(ClaimsPrincipal user, Guid publicId, Guid itemPublicId, CancellationToken cancellationToken)
@@ -89,7 +111,7 @@ public sealed class EnrollmentService(AppDbContext db, TuitionScheduleService tu
         enrollment.TotalUnits -= item.Units;
         db.EnrollmentItems.Remove(item);
         await db.SaveChangesAsync(cancellationToken);
-        return ToResponse(enrollment, enrollment.Student!, enrollment.AcademicTerm!);
+        return ToResponse(user, enrollment, enrollment.Student!, enrollment.AcademicTerm!);
     }
 
     public async Task<TuitionEstimateResponse?> PreviewAssessmentAsync(ClaimsPrincipal user, Guid publicId, QuoteEnrollmentRequest request, CancellationToken cancellationToken)
@@ -133,7 +155,7 @@ public sealed class EnrollmentService(AppDbContext db, TuitionScheduleService tu
         await EnsureSelfEnrollmentEnabledAsync(user, institutionId, cancellationToken);
         var enrollment = await LoadEnrollmentAsync(user, publicId, institutionId, cancellationToken)
             ?? throw new KeyNotFoundException("Enrollment draft was not found.");
-        if (enrollment.Status == "Submitted") return ToResponse(enrollment, enrollment.Student!, enrollment.AcademicTerm!);
+        if (enrollment.Status == "Submitted") return ToResponse(user, enrollment, enrollment.Student!, enrollment.AcademicTerm!);
         if (enrollment.Status != "Draft" || (user.IsInRole("student") && enrollment.AcademicTerm?.IsCurrent != true))
             throw new InvalidOperationException("This enrollment cannot be submitted.");
         var validation = await ToValidationResponseAsync(enrollment, cancellationToken);
@@ -141,7 +163,7 @@ public sealed class EnrollmentService(AppDbContext db, TuitionScheduleService tu
         enrollment.Status = "Submitted";
         await notifications.QueueForStudentAsync(enrollment.StudentId, $"enrollment:{enrollment.PublicId}:Submitted", "Enrollment submitted", "Your enrollment was submitted for review.", cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
-        return ToResponse(enrollment, enrollment.Student!, enrollment.AcademicTerm!);
+        return ToResponse(user, enrollment, enrollment.Student!, enrollment.AcademicTerm!);
     }
 
     public async Task<EnrollmentResponse> ApproveAsync(ClaimsPrincipal user, Guid publicId, CancellationToken cancellationToken)
@@ -150,12 +172,13 @@ public sealed class EnrollmentService(AppDbContext db, TuitionScheduleService tu
         var institutionId = RequireInstitutionId(user);
         var enrollment = await LoadEnrollmentAsync(user, publicId, institutionId, cancellationToken)
             ?? throw new KeyNotFoundException("Enrollment was not found.");
-        if (enrollment.Status == "Approved") return ToResponse(enrollment, enrollment.Student!, enrollment.AcademicTerm!);
+        if (enrollment.Status == "Approved") return ToResponse(user, enrollment, enrollment.Student!, enrollment.AcademicTerm!);
         if (enrollment.Status != "Submitted") throw new InvalidOperationException("Only submitted enrollments can be approved.");
         enrollment.Status = "Approved";
+        enrollment.ApprovedByPublicId = InstitutionAccess.RequireAccountPublicId(user);
         await notifications.QueueForStudentAsync(enrollment.StudentId, $"enrollment:{enrollment.PublicId}:Approved", "Enrollment approved", "A registrar approved your enrollment.", cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
-        return ToResponse(enrollment, enrollment.Student!, enrollment.AcademicTerm!);
+        return ToResponse(user, enrollment, enrollment.Student!, enrollment.AcademicTerm!);
     }
 
     public async Task<EnrollmentResponse> ConfirmAsync(ClaimsPrincipal user, Guid publicId, CancellationToken cancellationToken)
@@ -164,8 +187,11 @@ public sealed class EnrollmentService(AppDbContext db, TuitionScheduleService tu
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var enrollment = await LoadEnrollmentAsync(user, publicId, institutionId, cancellationToken)
             ?? throw new KeyNotFoundException("Enrollment was not found.");
-        if (enrollment.Status == "Confirmed") return ToResponse(enrollment, enrollment.Student!, enrollment.AcademicTerm!);
+        if (enrollment.Status == "Confirmed") return ToResponse(user, enrollment, enrollment.Student!, enrollment.AcademicTerm!);
         if (enrollment.Status != "Approved") throw new InvalidOperationException("Only approved enrollments can be confirmed.");
+        if (enrollment.ApprovedByPublicId == InstitutionAccess.RequireAccountPublicId(user)
+            && await db.Institutions.AnyAsync(item => item.Id == institutionId && item.RequireIndependentEnrollmentConfirmation, cancellationToken))
+            throw new InvalidOperationException("A different staff member must confirm this enrollment.");
         var validation = await ToValidationResponseAsync(enrollment, cancellationToken);
         if (!validation.IsValid) throw new InvalidOperationException(string.Join(" ", validation.Issues.Select(issue => issue.Message)));
         foreach (var item in enrollment.Items)
@@ -180,7 +206,7 @@ public sealed class EnrollmentService(AppDbContext db, TuitionScheduleService tu
         await notifications.QueueForStudentAsync(enrollment.StudentId, $"enrollment:{enrollment.PublicId}:Confirmed", "Enrollment confirmed", "Your registration certificate is available in the student portal.", cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return ToResponse(enrollment, enrollment.Student!, enrollment.AcademicTerm!);
+        return ToResponse(user, enrollment, enrollment.Student!, enrollment.AcademicTerm!);
     }
 
     public async Task<IReadOnlyList<EnrollmentWaitlistResponse>> WaitlistAsync(ClaimsPrincipal user, Guid publicId, CancellationToken cancellationToken)
@@ -250,7 +276,7 @@ public sealed class EnrollmentService(AppDbContext db, TuitionScheduleService tu
             throw new InvalidOperationException("Only confirmed enrollments in the current term can be amended.");
         var previous = enrollment.Items.Select(item => item.ClassOffering!.PublicId).Order().ToArray();
         var requested = request.OfferingPublicIds.Order().ToArray();
-        if (previous.SequenceEqual(requested)) return ToResponse(enrollment, enrollment.Student!, enrollment.AcademicTerm!);
+        if (previous.SequenceEqual(requested)) return ToResponse(user, enrollment, enrollment.Student!, enrollment.AcademicTerm!);
         var offerings = await db.ClassOfferings.Where(item => requested.Contains(item.PublicId) && item.AcademicTermId == enrollment.AcademicTermId
                 && (item.CampusId == null || item.CampusId == enrollment.Student!.CampusId))
             .Include(item => item.Subject).ThenInclude(item => item!.Prerequisites).ThenInclude(item => item.PrerequisiteSubject)
@@ -319,7 +345,7 @@ public sealed class EnrollmentService(AppDbContext db, TuitionScheduleService tu
         });
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return ToResponse(enrollment, enrollment.Student!, enrollment.AcademicTerm!);
+        return ToResponse(user, enrollment, enrollment.Student!, enrollment.AcademicTerm!);
     }
 
     private async Task EnsureWaitlistPriorityAsync(long enrollmentId, long offeringId, CancellationToken cancellationToken)
@@ -338,7 +364,7 @@ public sealed class EnrollmentService(AppDbContext db, TuitionScheduleService tu
         var enrollment = await LoadEnrollmentAsync(user, publicId, institutionId, cancellationToken)
             ?? throw new KeyNotFoundException("Enrollment was not found.");
 
-        if (enrollment.Status == "Cancelled") return ToResponse(enrollment, enrollment.Student!, enrollment.AcademicTerm!);
+        if (enrollment.Status == "Cancelled") return ToResponse(user, enrollment, enrollment.Student!, enrollment.AcademicTerm!);
         if (enrollment.Status == "Confirmed")
         {
             if (await db.Assessments.AnyAsync(item => item.StudentId == enrollment.StudentId && item.AcademicTermId == enrollment.AcademicTermId, cancellationToken)
@@ -357,7 +383,7 @@ public sealed class EnrollmentService(AppDbContext db, TuitionScheduleService tu
         await notifications.QueueForStudentAsync(enrollment.StudentId, $"enrollment:{enrollment.PublicId}:Cancelled", "Enrollment cancelled", "Your enrollment was cancelled. Contact the registrar if you need assistance.", cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return ToResponse(enrollment, enrollment.Student!, enrollment.AcademicTerm!);
+        return ToResponse(user, enrollment, enrollment.Student!, enrollment.AcademicTerm!);
     }
 
     private IQueryable<Student> AccessibleStudents(ClaimsPrincipal user, long institutionId)
@@ -484,12 +510,13 @@ public sealed class EnrollmentService(AppDbContext db, TuitionScheduleService tu
     private static bool HasCommonMeetingDay(string left, string right) =>
         left.Where(char.IsLetter).Any(day => right.Any(other => char.ToUpperInvariant(day) == char.ToUpperInvariant(other)));
 
-    private static EnrollmentResponse ToResponse(Enrollment enrollment, Features.Students.Entities.Student student, Features.Institution.Entities.AcademicTerm term) => new(
+    private static EnrollmentResponse ToResponse(ClaimsPrincipal user, Enrollment enrollment, Features.Students.Entities.Student student, Features.Institution.Entities.AcademicTerm term) => new(
         enrollment.PublicId,
         enrollment.Status,
         student.FirstName + " " + student.LastName,
         student.StudentNumber,
         term.Label,
         enrollment.TotalUnits,
-        enrollment.Items.Select(item => new EnrollmentItemResponse(item.PublicId, item.ClassOffering?.PublicId ?? Guid.Empty, item.ClassOffering?.SectionCode, item.Units, item.ClassOffering?.Subject?.Code)).ToArray());
+        enrollment.Items.Select(item => new EnrollmentItemResponse(item.PublicId, item.ClassOffering?.PublicId ?? Guid.Empty, item.ClassOffering?.SectionCode, item.Units, item.ClassOffering?.Subject?.Code)).ToArray(),
+        enrollment.ApprovedByPublicId == InstitutionAccess.RequireAccountPublicId(user));
 }

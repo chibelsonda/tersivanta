@@ -69,11 +69,81 @@ notification inbox.
 
 ### Open guide requirements
 
-- Access uses predefined roles with institution, campus, department, and clearance-office assignments. Configurable permission definitions and configurable approval paths still need implementation.
-- Finance still needs payment-provider checkout adapters, provider-side refund execution, cashier reconciliation workspaces, and deployment-specific settlement verification. Refund operations currently record refunds in the institutional ledger.
+- Institution administrators can configure ten workflow operations for existing roles and enable independent admission and enrollment review. Custom role definitions, per-campus permission assignments beyond existing account scope, and additional configurable approval paths remain open.
+- Finance still needs provider-side refund execution and automated payout matching. The API and UI support PayMongo hosted checkout. Live verification requires an approved merchant account and credentials.
 - Scholarship policies support versioned caps, covered benefits, a configurable grade threshold, and renewal checks. Full subsidy disbursement and reconciliation remain open.
-- The admissions portal has online applications and document intake. Program quotas, applicant ranking, detailed Philippine addresses and education history, and a configurable admissions calendar remain open.
+- The admissions portal has online applications and document intake. Applicant ranking, detailed Philippine addresses and education history, and a configurable admissions calendar remain open.
 - Additional student profile details, hold and leave processing, cross-enrollment, subject withdrawal and academic exceptions remain open. Faculty advising, availability planning, assignment-based teaching calendars, and grade components also remain open.
 - The graduation workspace supports configurable passing grades, unit requirements, and a single honors threshold. Graduation batches, degree-specific honors classifications, and signed graduate records remain open.
 - More occupational, academic performance, and government-format reports are needed. Official CHED formats and institution-approved registrar templates and signatories require institution validation.
 - Workflow updates appear in the in-app inbox. Email for workflow events, private-document retention and deletion policies, expanded responsive and accessibility verification, and the complete §36 test matrix remain open.
+
+## Applicant-to-student workflow
+
+- Administrators can manage institution-wide requirements or target a specific applicant type. Each application retains the document names and required flags from submission. Existing applications retain their checklist through the migration.
+- Administrators can configure final acceptance limits by academic term, campus, and program. A blank limit is unlimited. A zero limit pauses final acceptance. Concurrent decisions cannot allocate more seats than the configured quota.
+- Admissions staff verify a matching uploaded file or record an in-person check. Reversing file verification returns any linked checklist entries to pending.
+- Conditional acceptance permits the applicant to complete their checklist. Final acceptance alone creates or links a student and assigns the current curriculum version. Repeating a final acceptance returns the existing student and preserves one decision record.
+- Accepted applicants can activate student access from their own portal. Activation checks the institution's authenticator policy, rotates the account session, and opens the student portal. Students can create an enrollment draft when the institution allows self-enrollment.
+
+All nine API tests passed against the local PostgreSQL test database.
+The admissions tests cover checklist snapshots, evidence verification, repeated
+acceptance, quota concurrency, cross-campus and cross-institution access,
+and enrollment under the newly activated student session.
+
+A browser walkthrough against a disposable PostgreSQL schema completed
+requirement and quota configuration, applicant registration, email verification,
+application submission, evidence upload and review, acceptance, student account
+activation, and creation of an enrollment draft.
+
+## Workflow permissions and independent review
+
+- Institution-wide administrators can change staff role permissions for admission recommendations and decisions, enrollment approval and confirmation, grade approval, publication and corrections, graduation decisions, and scholarship decisions and allocations.
+- The API applies the permissions to existing sessions and preserves institution, campus, and department scope. Configuration changes are audited with the actor and settings changed.
+- Institutions can require a recommendation before final admission and independent enrollment confirmation. A recommendation requires a verified checklist and is cleared when required evidence is withdrawn. Admission acceptance retains the quota and student-linking transaction. Enrollment confirmation retains the seat reservation transaction.
+- The current-term enrollment review queue shows actionable submissions and approvals within the staff account's scope. Older approvals that predate approver tracking remain eligible for confirmation.
+
+## Daily collections
+
+- The Finance workspace reports scoped payments, refunds, reversals, and net collections by Philippine posting date. The paged report links each payment to its printable acknowledgment.
+- PostgreSQL integration tests verify financial totals, page consistency, exact midnight boundaries, and campus and institution isolation.
+
+All 12 API tests and five frontend tests passed. The build, lint, and
+formatting checks passed. A browser walkthrough verified the staff permission
+changes, applicant-to-student activation, enrollment prerequisite rejection,
+independent approval and confirmation, and daily collection totals after a
+payment and refund.
+
+## Cashier reconciliation
+
+- Accounting and administration staff can compare the ledger against a verified
+  net amount and record the source reference and discrepancy explanation.
+- Reconciliation history is scoped by institution, campus, department, and
+  Philippine posting day. Saved reviews retain their ledger totals and actor.
+  A changed ledger marks the previous review for follow-up. Concurrent and
+  stale submissions return a conflict, and a retry creates only one review.
+- Institution-wide administrators can create, rename, and retire payment
+  methods for manual recording. New payments can select active methods.
+  Ledger entries, corrections, and acknowledgments preserve the label entered
+  at posting time.
+
+All 14 API tests and five frontend tests passed, with no pending EF model
+changes. A browser walkthrough verified discrepancy entry, renewed review
+after late payment activity, review history, payment method retirement, and
+the original method on the posted payment acknowledgment.
+
+## PayMongo hosted checkout
+
+- Students can open checkout for their own assessed balance. Authorized staff
+  can open, recover, refresh, or close a checkout in Finance.
+- The integration verifies signed webhook events and provider status checks
+  before posting a ledger payment. Retries reuse the original checkout, and
+  duplicate notifications do not duplicate the payment.
+- Sandbox and live settings are institution-specific. Live checkout requires
+  an explicit deployment setting and approved credentials. The local tests use
+  an isolated test database and a simulated provider.
+
+All 15 API tests and five frontend tests passed. The local browser walkthrough
+opened a sandbox checkout from the student portal, checked that the ledger
+remained unpaid, confirmed a simulated paid provider response, and opened the
+student receipt.

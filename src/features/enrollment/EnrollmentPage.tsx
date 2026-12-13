@@ -1,4 +1,6 @@
 import EnrollmentAmendmentPanel from "@/features/enrollment/EnrollmentAmendmentPanel";
+import EnrollmentReviewQueue from "@/features/enrollment/EnrollmentReviewQueue";
+import { useWorkflowAccess } from "@/shared/api/workflowApi";
 import { Link } from "react-router-dom";
 import { getAuthenticatedUser } from "@/shared/api/client";
 import { money } from "@/shared/utils/format";
@@ -16,7 +18,11 @@ import {
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
-import { type Enrollment, type EnrollmentValidation } from "@/services/api";
+import type {
+  Enrollment,
+  EnrollmentReview,
+  EnrollmentValidation,
+} from "@/services/api";
 import { enrollmentApi } from "@/features/enrollment/enrollmentApi";
 import { ErrorBanner, LoadingBlock } from "@/shared/components/AsyncState";
 import { Button, Input, Select } from "@/shared/components/FormControls";
@@ -30,6 +36,7 @@ export default function EnrollmentPage() {
   const [enrollmentId, setEnrollmentId] = useState("");
   const [enrollmentStatus, setEnrollmentStatus] =
     useState<Enrollment["status"]>("Draft");
+  const [approvedByCurrentUser, setApprovedByCurrentUser] = useState(false);
   const [draftItems, setDraftItems] = useState<Enrollment["items"]>([]);
   const [validation, setValidation] = useState<EnrollmentValidation | null>(
     null,
@@ -41,7 +48,15 @@ export default function EnrollmentPage() {
     queryKey: ["enrollment-options"],
     queryFn: enrollmentApi.enrollmentOptions,
   });
+  const workflow = useWorkflowAccess();
+  const canApprove = workflow.data?.operations.includes("enrollments.approve");
+  const canConfirm = workflow.data?.operations.includes("enrollments.confirm");
+  const needsDifferentConfirmer =
+    workflow.data?.rules.requireIndependentEnrollmentConfirmation &&
+    approvedByCurrentUser;
   const client = useQueryClient();
+  const refreshReview = () =>
+    client.invalidateQueries({ queryKey: ["enrollment-review"] });
   const waiting = useQuery({
     queryKey: ["enrollment-waitlist", enrollmentId],
     queryFn: ({ signal }) => enrollmentApi.waitlist(enrollmentId, signal),
@@ -57,9 +72,14 @@ export default function EnrollmentPage() {
     queryKey: ["enrollment-estimate", enrollmentId, offerings],
     queryFn: ({ signal }) =>
       enrollmentApi.quote(enrollmentId, offerings, signal),
-    enabled: step === 2 && Boolean(enrollmentId) && offerings.length > 0,
+    enabled:
+      step > 1 &&
+      !completed &&
+      enrollmentStatus !== "Cancelled" &&
+      Boolean(enrollmentId) &&
+      offerings.length > 0,
   });
-  const estimate = step === 2 ? preview.data : validation?.estimate;
+  const estimate = preview.data ?? (step === 3 ? validation?.estimate : null);
   const options = query.data;
   const student = options?.students.find((item) => item.publicId === studentId);
   const selectedRows =
@@ -90,12 +110,26 @@ export default function EnrollmentPage() {
         studentId,
         options.term!.publicId,
       );
-      setEnrollmentId(result.publicId);
-      setEnrollmentStatus(result.status);
-      setDraftItems(result.items);
-      setOfferings(result.items.map((item) => item.offeringPublicId));
-      setStep(result.status === "Draft" ? 2 : 3);
-      setCompleted(result.status === "Confirmed");
+      showEnrollment(result);
+    });
+  }
+
+  function showEnrollment(enrollment: Enrollment) {
+    setEnrollmentId(enrollment.publicId);
+    setEnrollmentStatus(enrollment.status);
+    setApprovedByCurrentUser(enrollment.approvedByCurrentUser);
+    setDraftItems(enrollment.items);
+    setOfferings(enrollment.items.map((item) => item.offeringPublicId));
+    setValidation(null);
+    setStep(enrollment.status === "Draft" ? 2 : 3);
+    setCompleted(enrollment.status === "Confirmed");
+  }
+
+  async function openReview(entry: EnrollmentReview) {
+    await run(async () => {
+      const enrollment = await enrollmentApi.get(entry.publicId);
+      setStudentId(entry.studentPublicId);
+      showEnrollment(enrollment);
     });
   }
 
@@ -135,12 +169,12 @@ export default function EnrollmentPage() {
       setValidation(result);
       if (!result.isValid) {
         setError(result.issues.map((issue) => issue.message).join(" "));
-        setStep(2);
         return;
       }
       const confirmed = await enrollmentApi.confirmEnrollment(enrollmentId);
       setEnrollmentStatus(confirmed.status);
       setCompleted(confirmed.status === "Confirmed");
+      await refreshReview();
     });
   }
 
@@ -149,6 +183,7 @@ export default function EnrollmentPage() {
     await run(async () => {
       const result = await enrollmentApi.submitEnrollment(enrollmentId);
       setEnrollmentStatus(result.status);
+      await refreshReview();
     });
   }
 
@@ -157,6 +192,8 @@ export default function EnrollmentPage() {
     await run(async () => {
       const result = await enrollmentApi.approveEnrollment(enrollmentId);
       setEnrollmentStatus(result.status);
+      setApprovedByCurrentUser(result.approvedByCurrentUser);
+      await refreshReview();
     });
   }
 
@@ -166,6 +203,7 @@ export default function EnrollmentPage() {
       const result = await enrollmentApi.cancel(enrollmentId);
       setEnrollmentStatus(result.status);
       setCompleted(false);
+      await refreshReview();
     });
   }
 
@@ -174,6 +212,7 @@ export default function EnrollmentPage() {
     setStep(1);
     setEnrollmentId("");
     setEnrollmentStatus("Draft");
+    setApprovedByCurrentUser(false);
     setDraftItems([]);
     setValidation(null);
     setStudentId("");
@@ -198,6 +237,9 @@ export default function EnrollmentPage() {
           message={error}
           onRetry={() => setError("")}
         />
+      )}
+      {step === 1 && (canApprove || canConfirm) && (
+        <EnrollmentReviewQueue busy={busy} onOpen={openReview} />
       )}
       {completed && !isStudent && options && (
         <EnrollmentAmendmentPanel
@@ -279,6 +321,7 @@ export default function EnrollmentPage() {
                     <label className="form-label">
                       Student
                       <Select
+                        aria-label="Student"
                         value={studentId}
                         onChange={(event) => setStudentId(event.target.value)}
                       >
@@ -414,6 +457,10 @@ export default function EnrollmentPage() {
                     </div>
                     <div className="review-card">
                       <div>
+                        <span>Status</span>
+                        <strong>{enrollmentStatus}</strong>
+                      </div>
+                      <div>
                         <span>Student</span>
                         <strong>{student?.name}</strong>
                       </div>
@@ -452,7 +499,10 @@ export default function EnrollmentPage() {
               <Button
                 className="button secondary"
                 disabled={step === 1 || busy}
-                onClick={() => setStep((value) => value - 1)}
+                onClick={() => {
+                  if (enrollmentStatus !== "Draft") reset();
+                  else setStep((value) => value - 1);
+                }}
               >
                 <ArrowLeft size={15} /> Back
               </Button>
@@ -499,7 +549,14 @@ export default function EnrollmentPage() {
                       )}
                     </Button>
                   )}
-                  {!isStudent && enrollmentStatus === "Submitted" && (
+                  {!isStudent && workflow.error && (
+                    <ErrorBanner
+                      title="Approval permissions are unavailable."
+                      message={workflow.error.message}
+                      onRetry={() => void workflow.refetch()}
+                    />
+                  )}
+                  {canApprove && enrollmentStatus === "Submitted" && (
                     <Button
                       className="button primary"
                       disabled={busy}
@@ -513,10 +570,10 @@ export default function EnrollmentPage() {
                       )}
                     </Button>
                   )}
-                  {!isStudent && enrollmentStatus === "Approved" && (
+                  {canConfirm && enrollmentStatus === "Approved" && (
                     <Button
                       className="button primary"
-                      disabled={busy}
+                      disabled={busy || needsDifferentConfirmer}
                       onClick={confirm}
                     >
                       {busy ? "Confirming…" : "Confirm enrollment"}{" "}
@@ -527,6 +584,12 @@ export default function EnrollmentPage() {
                       )}
                     </Button>
                   )}
+                  {enrollmentStatus === "Approved" &&
+                    needsDifferentConfirmer && (
+                      <span>
+                        A different staff member must confirm this enrollment.
+                      </span>
+                    )}
                 </>
               )}
             </div>

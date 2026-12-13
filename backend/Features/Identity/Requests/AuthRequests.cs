@@ -81,3 +81,11 @@ public sealed class RegisterApplicantRequestValidator : AbstractValidator<Regist
         RuleFor(request => request.Phone).MaximumLength(30);
     }
 }
+
+public sealed record ActivateStudentAccountRequest(string? MfaCode);
+
+public sealed class ActivateStudentAccountRequestValidator : AbstractValidator<ActivateStudentAccountRequest>
+{
+    public ActivateStudentAccountRequestValidator() =>
+        RuleFor(request => request.MfaCode).Matches("^\\d{6}$").When(request => !string.IsNullOrEmpty(request.MfaCode));
+}

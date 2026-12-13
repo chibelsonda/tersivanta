@@ -1,6 +1,8 @@
+using System.Data;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Tersivanta.Api.Common.Api;
+using Tersivanta.Api.Common.Security;
 using Tersivanta.Api.Data;
 using Tersivanta.Api.Features.Notifications.Services;
 using Tersivanta.Api.Features.Admissions.Entities;
@@ -10,20 +12,21 @@ using Tersivanta.Api.Features.Students.Entities;
 
 namespace Tersivanta.Api.Features.Admissions.Services;
 
-public sealed class AdmissionService(AppDbContext db, NotificationService notifications)
+public sealed class AdmissionService(AppDbContext db, NotificationService notifications, AdmissionConfigurationService configuration)
 {
     public async Task<PagedResponse<AdmissionListItemResponse>> ListAsync(ClaimsPrincipal user, int page, int pageSize, CancellationToken cancellationToken)
     {
         var institutionId = RequireInstitutionId(user);
-        page = Math.Max(1, page);
+        page = Math.Clamp(page, 1, int.MaxValue / 100);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
         var query = db.AdmissionApplications
             .AsNoTracking()
-            .Where(application => application.Program!.InstitutionId == institutionId);
+            .Where(application => application.Program!.InstitutionId == institutionId && application.Applicant!.InstitutionId == institutionId
+                && application.Campus!.InstitutionId == institutionId);
         var total = await query.LongCountAsync(cancellationToken);
         var items = await query
-            .OrderByDescending(application => application.SubmittedAtUtc)
+            .OrderByDescending(application => application.SubmittedAtUtc).ThenByDescending(application => application.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(application => new AdmissionListItemResponse(
@@ -33,7 +36,8 @@ public sealed class AdmissionService(AppDbContext db, NotificationService notifi
                 application.Program!.Code + " · " + application.Program.Name,
                 application.Type,
                 application.SubmittedAtUtc,
-                application.Status))
+                application.Status,
+                application.RecommendedAtUtc))
             .ToListAsync(cancellationToken);
 
         return new(items, total);
@@ -42,9 +46,11 @@ public sealed class AdmissionService(AppDbContext db, NotificationService notifi
     public async Task<AdmissionDetailResponse?> GetAsync(ClaimsPrincipal user, Guid publicId, CancellationToken cancellationToken)
     {
         var institutionId = RequireInstitutionId(user);
+        var actorPublicId = InstitutionAccess.RequireAccountPublicId(user);
         return await db.AdmissionApplications
             .AsNoTracking()
-            .Where(application => application.PublicId == publicId && application.Program!.InstitutionId == institutionId)
+            .Where(application => application.PublicId == publicId && application.Program!.InstitutionId == institutionId
+                && application.Applicant!.InstitutionId == institutionId && application.Campus!.InstitutionId == institutionId)
             .Select(application => new AdmissionDetailResponse(
                 application.PublicId,
                 application.ApplicationNumber,
@@ -58,14 +64,15 @@ public sealed class AdmissionService(AppDbContext db, NotificationService notifi
                 application.Status,
                 application.ConvertedStudentId.HasValue,
                 application.Requirements
-                    .OrderBy(requirement => requirement.AdmissionRequirement!.Code)
+                    .OrderBy(requirement => requirement.Code)
                     .Select(requirement => new AdmissionRequirementResponse(
                         requirement.AdmissionRequirement!.PublicId,
-                        requirement.AdmissionRequirement.Code,
-                        requirement.AdmissionRequirement.Name,
-                        requirement.AdmissionRequirement.IsRequired,
+                        requirement.Code,
+                        requirement.Name,
+                        requirement.IsRequired,
                         requirement.Status,
-                        requirement.VerifiedAtUtc))
+                        requirement.VerifiedAtUtc,
+                        requirement.VerificationNote))
                     .ToList(),
                 application.Documents
                     .OrderByDescending(document => document.SubmittedAtUtc)
@@ -78,7 +85,13 @@ public sealed class AdmissionService(AppDbContext db, NotificationService notifi
                 application.Interviews
                     .OrderByDescending(interview => interview.ScheduledAtUtc)
                     .Select(interview => new AdmissionInterviewResponse(interview.PublicId, interview.Interviewer, interview.ScheduledAtUtc, interview.Status, interview.Rating, interview.Notes, interview.CompletedAtUtc))
-                    .ToList()))
+                    .ToList(),
+                application.ConvertedStudent == null ? null : application.ConvertedStudent.PublicId,
+                application.AcademicTerm == null ? null : application.AcademicTerm.Label,
+                application.Decisions.OrderByDescending(decision => decision.DecidedAtUtc).ThenByDescending(decision => decision.Id)
+                    .Select(decision => new AdmissionDecisionResponse(decision.Decision, decision.Reason, decision.DecidedAtUtc)).ToList(),
+                application.RecommendedAtUtc,
+                application.RecommendedByPublicId == actorPublicId))
             .SingleOrDefaultAsync(cancellationToken);
     }
 
@@ -105,13 +118,36 @@ public sealed class AdmissionService(AppDbContext db, NotificationService notifi
     public async Task<AdmissionDetailResponse> UpdateDocumentAsync(ClaimsPrincipal user, Guid publicId, Guid documentPublicId, UpdateAdmissionDocumentRequest request, CancellationToken cancellationToken)
     {
         var institutionId = RequireInstitutionId(user);
-        _ = await FindApplicationAsync(publicId, institutionId, cancellationToken);
-        var document = await db.AdmissionDocuments.SingleOrDefaultAsync(item => item.PublicId == documentPublicId && item.AdmissionApplication!.PublicId == publicId && item.AdmissionApplication.Program!.InstitutionId == institutionId, cancellationToken)
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var application = await FindApplicationAsync(publicId, institutionId, cancellationToken);
+        var document = await db.AdmissionDocuments.SingleOrDefaultAsync(item => item.PublicId == documentPublicId && item.AdmissionApplicationId == application.Id, cancellationToken)
             ?? throw new KeyNotFoundException("The admission document was not found.");
-        document.Status = NormalizeDocumentStatus(request.Status);
+        var status = NormalizeDocumentStatus(request.Status);
+        if (document.Status != status)
+        {
+            if (IsClosed(application))
+                throw new InvalidOperationException("Document decisions are closed for this application.");
+            if (status == "Verified" && document.Content == null)
+                throw new InvalidOperationException("Upload the document before marking the file verified. Record an in-person check against the requirement when no upload is available.");
+            if (status != "Verified")
+            {
+                var requirements = await db.ApplicationRequirements.Where(item => item.AdmissionApplicationId == application.Id && item.EvidenceDocumentId == document.Id)
+                    .ToListAsync(cancellationToken);
+                if (requirements.Any(requirement => requirement.IsRequired)) application.ClearAcceptanceRecommendation();
+                foreach (var requirement in requirements)
+                {
+                    requirement.Status = "Pending";
+                    requirement.VerifiedAtUtc = null;
+                    requirement.EvidenceDocumentId = null;
+                    requirement.VerificationNote = null;
+                }
+            }
+        }
+        document.Status = status;
         document.Notes = request.Notes?.Trim() ?? document.Notes;
         document.VerifiedAtUtc = document.Status == "Verified" ? document.VerifiedAtUtc ?? DateTime.UtcNow : null;
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return (await GetAsync(user, publicId, cancellationToken))!;
     }
 
@@ -161,70 +197,103 @@ public sealed class AdmissionService(AppDbContext db, NotificationService notifi
         return (await GetAsync(user, publicId, cancellationToken))!;
     }
 
-    public async Task<AdmissionDetailResponse> VerifyRequirementAsync(ClaimsPrincipal user, Guid publicId, Guid requirementPublicId, CancellationToken cancellationToken)
+    public async Task<AdmissionDetailResponse> VerifyRequirementAsync(ClaimsPrincipal user, Guid publicId, Guid requirementPublicId, string? note, CancellationToken cancellationToken)
     {
         var institutionId = RequireInstitutionId(user);
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var application = await FindApplicationAsync(publicId, institutionId, cancellationToken);
         var requirement = await db.ApplicationRequirements
-            .Include(item => item.AdmissionApplication)
-            .Include(item => item.AdmissionRequirement)
-            .SingleOrDefaultAsync(item => item.AdmissionApplication!.PublicId == publicId
+            .SingleOrDefaultAsync(item => item.AdmissionApplicationId == application.Id
                 && item.AdmissionRequirement!.PublicId == requirementPublicId
                 && item.AdmissionRequirement.InstitutionId == institutionId, cancellationToken)
             ?? throw new KeyNotFoundException("The admission requirement was not found.");
 
+        if (requirement.Status == "Verified") return (await GetAsync(user, publicId, cancellationToken))!;
+        if (IsClosed(application)) throw new InvalidOperationException("Requirements are closed for this application.");
+
+        var code = requirement.Code.ToLowerInvariant();
+        var name = requirement.Name.ToLowerInvariant();
+        var evidenceId = await db.AdmissionDocuments.Where(item => item.AdmissionApplicationId == application.Id
+                && item.Status == "Verified" && item.Content != null
+                && (item.DocumentType.ToLower() == code || item.DocumentType.ToLower() == name))
+            .OrderByDescending(item => item.VerifiedAtUtc).ThenByDescending(item => item.Id)
+            .Select(item => (long?)item.Id).FirstOrDefaultAsync(cancellationToken);
+        if (evidenceId is null && string.IsNullOrWhiteSpace(note))
+            throw new InvalidOperationException("Verify a matching upload first, or record an in-person verification note.");
+
         requirement.Status = "Verified";
         requirement.VerifiedAtUtc = DateTime.UtcNow;
+        requirement.EvidenceDocumentId = evidenceId;
+        requirement.VerificationNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return (await GetAsync(user, publicId, cancellationToken))!;
+    }
+
+    public async Task<AdmissionDetailResponse> RecommendAcceptanceAsync(ClaimsPrincipal user, Guid publicId, CancellationToken cancellationToken)
+    {
+        var institutionId = RequireInstitutionId(user);
+        var actorPublicId = InstitutionAccess.RequireAccountPublicId(user);
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var application = await FindApplicationAsync(publicId, institutionId, cancellationToken);
+        if (IsClosed(application)) throw new InvalidOperationException("This application already has a final decision.");
+        if (application.RecommendedByPublicId is not null)
+            return (await GetAsync(user, publicId, cancellationToken))!;
+        if (!await db.Institutions.AnyAsync(item => item.Id == institutionId && item.RequireAdmissionRecommendation, cancellationToken))
+            throw new InvalidOperationException("This institution does not require a recommendation for acceptance.");
+        if (await db.ApplicationRequirements.AnyAsync(item => item.AdmissionApplicationId == application.Id
+            && item.IsRequired && item.Status != "Verified", cancellationToken))
+            throw new InvalidOperationException("Verify all required documents before recommending acceptance.");
+
+        application.RecommendedByPublicId = actorPublicId;
+        application.RecommendedAtUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return (await GetAsync(user, publicId, cancellationToken))!;
     }
 
     public async Task<AdmissionDetailResponse> DecideAsync(ClaimsPrincipal user, Guid publicId, DecideAdmissionRequest request, CancellationToken cancellationToken)
     {
         var institutionId = RequireInstitutionId(user);
-        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+        var decision = request.CanonicalDecision ?? throw new InvalidOperationException("Invalid admission decision.");
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var application = await db.AdmissionApplications
             .Include(item => item.Applicant)
-            .Include(item => item.Program)
-            .Include(item => item.Campus)
             .Include(item => item.Requirements)
-                .ThenInclude(item => item.AdmissionRequirement)
-            .SingleOrDefaultAsync(item => item.PublicId == publicId && item.Program!.InstitutionId == institutionId, cancellationToken)
+            .SingleOrDefaultAsync(item => item.PublicId == publicId
+                && item.Program!.InstitutionId == institutionId && item.Applicant!.InstitutionId == institutionId
+                && item.Campus!.InstitutionId == institutionId, cancellationToken)
             ?? throw new KeyNotFoundException("The admission application was not found.");
 
-        var decision = request.Decision.Trim();
-        if (decision is "Accepted" or "ConditionallyAccepted"
-            && application.Requirements.Any(item => item.AdmissionRequirement!.IsRequired && item.Status != "Verified"))
-        {
-            throw new InvalidOperationException("All required admission documents must be verified before accepting an applicant.");
-        }
+        if (string.Equals(application.Status, decision, StringComparison.OrdinalIgnoreCase) && (decision != "Accepted" || application.ConvertedStudentId != null))
+            return (await GetAsync(user, publicId, cancellationToken))!;
+        if (IsClosed(application) || (application.ConvertedStudentId != null && decision != "Accepted"))
+            throw new InvalidOperationException("This application already has a final decision or a linked student.");
 
-        Student? convertedStudent = null;
-        if (decision is "Accepted" or "ConditionallyAccepted")
+        if (decision == "Accepted")
         {
-            convertedStudent = application.ConvertedStudentId.HasValue
-                ? await db.Students.SingleOrDefaultAsync(student => student.Id == application.ConvertedStudentId.Value && student.Program!.InstitutionId == institutionId, cancellationToken)
-                : await db.Students.SingleOrDefaultAsync(student => student.Email == application.Applicant!.Email && student.Program!.InstitutionId == institutionId, cancellationToken);
+            if (application.Requirements.Any(item => item.IsRequired && item.Status != "Verified"))
+                throw new InvalidOperationException("All required admission documents must be verified before accepting an applicant.");
 
-            if (convertedStudent is null)
+            if (await db.Institutions.AnyAsync(item => item.Id == institutionId && item.RequireAdmissionRecommendation, cancellationToken))
             {
-                convertedStudent = new Student
-                {
-                    CampusId = application.CampusId,
-                    ProgramId = application.ProgramId,
-                    CurriculumVersionId = await db.CurriculumVersions.Where(item => item.ProgramId == application.ProgramId && item.IsCurrent)
-                        .Select(item => (long?)item.Id).SingleOrDefaultAsync(cancellationToken),
-                    StudentNumber = await GenerateStudentNumberAsync(cancellationToken),
-                    FirstName = application.Applicant!.FirstName,
-                    LastName = application.Applicant.LastName,
-                    Email = application.Applicant.Email,
-                    YearLevel = "1st year",
-                    Status = "Active",
-                };
-                db.Students.Add(convertedStudent);
-                await db.SaveChangesAsync(cancellationToken);
+                if (application.RecommendedByPublicId is null)
+                    throw new InvalidOperationException("An acceptance recommendation is required before the final decision.");
+                if (application.RecommendedByPublicId == InstitutionAccess.RequireAccountPublicId(user))
+                    throw new InvalidOperationException("A different staff member must record final acceptance.");
             }
 
-            application.ConvertedStudentId = convertedStudent.Id;
+            if (application.AcademicTermId is null)
+                application.AcademicTermId = await db.AcademicTerms.Where(term => term.InstitutionId == institutionId && term.IsCurrent)
+                    .Select(term => (long?)term.Id).SingleOrDefaultAsync(cancellationToken)
+                    ?? throw new InvalidOperationException("Set a current academic term before accepting an application without an assigned term.");
+
+            await configuration.EnsureSeatAvailableAsync(application, institutionId, cancellationToken);
+            application.ConvertedStudent = await FindOrCreateStudentAsync(application, institutionId, cancellationToken);
+        }
+        else
+        {
+            application.ClearAcceptanceRecommendation();
         }
 
         application.Status = decision;
@@ -236,6 +305,42 @@ public sealed class AdmissionService(AppDbContext db, NotificationService notifi
         await transaction.CommitAsync(cancellationToken);
         return (await GetAsync(user, publicId, cancellationToken))!;
     }
+
+    private async Task<Student> FindOrCreateStudentAsync(AdmissionApplication application, long institutionId, CancellationToken cancellationToken)
+    {
+        var applicant = application.Applicant!;
+        var email = applicant.Email.Trim().ToLowerInvariant();
+
+        // Check the whole institution so a campus-scoped decision cannot create a duplicate.
+        var students = db.Students.IgnoreQueryFilters().Where(student => student.Program!.InstitutionId == institutionId);
+        var matches = await students.Where(student => application.ConvertedStudentId != null
+                ? student.Id == application.ConvertedStudentId
+                : student.Email.ToLower() == email)
+            .Take(2).ToListAsync(cancellationToken);
+        if (matches.Count > 1 || (application.ConvertedStudentId != null && matches.Count != 1)
+            || matches.Any(student => student.CampusId != application.CampusId || student.ProgramId != application.ProgramId
+                || !string.Equals(student.Email, email, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("A student record conflict needs registrar review before this application can be accepted.");
+        if (matches.Count == 1) return matches[0];
+
+        return new Student
+        {
+            CampusId = application.CampusId,
+            ProgramId = application.ProgramId,
+            CurriculumVersionId = await db.CurriculumVersions.Where(item => item.ProgramId == application.ProgramId && item.IsCurrent)
+                .Select(item => (long?)item.Id).SingleOrDefaultAsync(cancellationToken),
+            StudentNumber = await GenerateStudentNumberAsync(cancellationToken),
+            FirstName = applicant.FirstName,
+            LastName = applicant.LastName,
+            Email = email,
+            YearLevel = "1st year",
+            Status = "Active",
+        };
+    }
+
+    private static bool IsClosed(AdmissionApplication application) =>
+        string.Equals(application.Status, "Rejected", StringComparison.OrdinalIgnoreCase)
+        || (string.Equals(application.Status, "Accepted", StringComparison.OrdinalIgnoreCase) && application.ConvertedStudentId != null);
 
     private async Task<string> GenerateStudentNumberAsync(CancellationToken cancellationToken)
     {
@@ -257,8 +362,13 @@ public sealed class AdmissionService(AppDbContext db, NotificationService notifi
                 item.PublicId,
                 item.ApplicationNumber,
                 item.Status,
-                Requirements = item.Requirements.OrderBy(row => row.AdmissionRequirement!.Name)
-                    .Select(row => new ApplicantRequirementStatus(row.AdmissionRequirement!.Name, row.AdmissionRequirement.IsRequired, row.Status)).ToList(),
+                CanActivateStudent = item.Status == "Accepted" && item.ConvertedStudentId != null,
+                RequiresMfa = item.Applicant!.Institution!.RequireMfa,
+                HasMfa = item.Applicant.Account!.MfaEnabled,
+                DecisionReason = item.Decisions.OrderByDescending(row => row.DecidedAtUtc).ThenByDescending(row => row.Id)
+                    .Select(row => row.Reason).FirstOrDefault(),
+                Requirements = item.Requirements.OrderBy(row => row.Name)
+                    .Select(row => new ApplicantRequirementStatus(row.Code, row.Name, row.IsRequired, row.Status)).ToList(),
                 Documents = item.Documents.OrderByDescending(row => row.SubmittedAtUtc)
                     .Select(row => new ApplicantFileStatus(row.PublicId, row.FileName, row.Status, row.Content != null)).ToList(),
                 Exams = item.Exams.Select(row => new ApplicantAppointment(row.ExamType, row.ScheduledAtUtc, row.Status)).ToList(),
@@ -266,7 +376,9 @@ public sealed class AdmissionService(AppDbContext db, NotificationService notifi
             }).SingleOrDefaultAsync(cancellationToken)
             ?? throw new KeyNotFoundException("The application was not found.");
         return new(application.PublicId, application.ApplicationNumber, application.Status, application.Requirements,
-            application.Documents, application.Exams.Concat(application.Interviews).OrderBy(row => row.ScheduledAt).ToArray());
+            application.Documents, application.Exams.Concat(application.Interviews).OrderBy(row => row.ScheduledAt).ToArray(),
+            application.CanActivateStudent, application.RequiresMfa && !application.HasMfa,
+            application.HasMfa || application.RequiresMfa, application.DecisionReason);
     }
 
     public const int MaxDocumentBytes = 8 * 1024 * 1024;
@@ -280,7 +392,7 @@ public sealed class AdmissionService(AppDbContext db, NotificationService notifi
 
         var application = await ScopedApplications(user).SingleOrDefaultAsync(item => item.PublicId == applicationPublicId, cancellationToken)
             ?? throw new KeyNotFoundException("The application was not found.");
-        if (user.IsInRole("applicant") && application.Status is "Accepted" or "Rejected")
+        if (IsClosed(application))
             throw new InvalidOperationException("Uploads are closed for this application.");
 
         await using var buffer = new MemoryStream((int)file.Length);
@@ -321,7 +433,8 @@ public sealed class AdmissionService(AppDbContext db, NotificationService notifi
     private IQueryable<AdmissionApplication> ScopedApplications(ClaimsPrincipal user)
     {
         var institutionId = RequireInstitutionId(user);
-        var applications = db.AdmissionApplications.Where(item => item.Program!.InstitutionId == institutionId);
+        var applications = db.AdmissionApplications.Where(item => item.Program!.InstitutionId == institutionId
+            && item.Applicant!.InstitutionId == institutionId && item.Campus!.InstitutionId == institutionId);
         if (!user.IsInRole("applicant")) return applications;
 
         Guid.TryParse(user.FindFirstValue("sub"), out var publicId);
@@ -337,7 +450,8 @@ public sealed class AdmissionService(AppDbContext db, NotificationService notifi
     }
 
     private async Task<AdmissionApplication> FindApplicationAsync(Guid publicId, long institutionId, CancellationToken cancellationToken) =>
-        await db.AdmissionApplications.SingleOrDefaultAsync(item => item.PublicId == publicId && item.Program!.InstitutionId == institutionId, cancellationToken)
+        await db.AdmissionApplications.SingleOrDefaultAsync(item => item.PublicId == publicId && item.Program!.InstitutionId == institutionId
+            && item.Applicant!.InstitutionId == institutionId && item.Campus!.InstitutionId == institutionId, cancellationToken)
         ?? throw new KeyNotFoundException("The admission application was not found in the authorized scope.");
 
     private static string NormalizeDocumentStatus(string status) => status.Trim() switch

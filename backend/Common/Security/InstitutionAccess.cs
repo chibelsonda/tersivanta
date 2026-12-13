@@ -11,6 +11,10 @@ public static class InstitutionAccess
     public const string DepartmentClaim = "department_id";
     public const string ClearanceOfficeClaim = "clearance_office";
 
+    public static Guid RequireAccountPublicId(ClaimsPrincipal user) =>
+        Guid.TryParse(user.FindFirstValue("sub"), out var publicId)
+            ? publicId : throw new UnauthorizedAccessException("Institution account is required.");
+
     public static async Task ValidateAccountAsync(TokenValidatedContext context)
     {
         if (context.Principal?.Identity is not ClaimsIdentity identity

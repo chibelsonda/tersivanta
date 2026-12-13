@@ -66,7 +66,8 @@ public sealed class InstallmentService(AppDbContext db)
             && item.AcademicTerm!.InstitutionId == institutionId && item.Student!.Program!.InstitutionId == institutionId
             && (!restrictToStudent || (email != null && item.Student.Email.ToLower() == email)))
             .Select(item => new PaymentReceiptResponse(item.PublicId, item.AcademicTerm!.Institution!.Name,
-                item.Student!.FirstName + " " + item.Student.LastName, item.Student.StudentNumber, item.AcademicTerm.Label, item.Reference, -item.Amount, item.PostedAtUtc))
+                item.Student!.FirstName + " " + item.Student.LastName, item.Student.StudentNumber, item.AcademicTerm.Label,
+                item.Reference, -item.Amount, item.PostedAtUtc, item.PaymentMethodName))
             .SingleOrDefaultAsync(cancellationToken) ?? throw new KeyNotFoundException("The payment receipt was not found.");
     }
 

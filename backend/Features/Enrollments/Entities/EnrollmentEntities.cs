@@ -10,6 +10,7 @@ public sealed class Enrollment : EntityBase
     public long AcademicTermId { get; set; }
     public string Status { get; set; } = "Draft";
     public decimal TotalUnits { get; set; }
+    public Guid? ApprovedByPublicId { get; set; }
     public Student? Student { get; set; }
     public AcademicTerm? AcademicTerm { get; set; }
     public ICollection<EnrollmentItem> Items { get; set; } = [];

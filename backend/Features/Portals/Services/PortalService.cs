@@ -45,7 +45,7 @@ public sealed class PortalService(AppDbContext db, InstallmentService installmen
             .ToListAsync(cancellationToken);
         var assessments = await db.Assessments.AsNoTracking().Where(item => item.StudentId == student.Id && item.AcademicTerm!.InstitutionId == institutionId)
             .OrderByDescending(item => item.AcademicTerm!.Code).Take(12)
-            .Select(item => new { item.Id, item.AcademicTerm!.Label, item.TotalAmount, item.AcademicTermId })
+            .Select(item => new { item.Id, item.AcademicTerm!.Label, item.TotalAmount, item.AcademicTermId, TermPublicId = item.AcademicTerm.PublicId })
             .ToListAsync(cancellationToken);
         var statements = new List<StudentPortalStatement>();
         foreach (var assessment in assessments)
@@ -54,7 +54,7 @@ public sealed class PortalService(AppDbContext db, InstallmentService installmen
             var netLedger = await termLedger.SumAsync(row => row.Amount, cancellationToken);
             var entries = await termLedger.OrderByDescending(row => row.PostedAtUtc).Take(100)
                 .Select(row => new StudentPortalEntry(row.PublicId, row.PostedAtUtc, row.EntryType, row.Description, row.Amount)).ToListAsync(cancellationToken);
-            statements.Add(new(assessment.Label, assessment.TotalAmount, assessment.TotalAmount + netLedger, entries,
+            statements.Add(new(assessment.TermPublicId, assessment.Label, assessment.TotalAmount, assessment.TotalAmount + netLedger, entries,
                 await installments.GetAsync(assessment.Id, -netLedger, cancellationToken)));
         }
         var notices = await db.ServiceAnnouncements.AsNoTracking().Where(item => item.InstitutionId == institutionId && item.Status == "Published"
@@ -105,8 +105,15 @@ public sealed class PortalService(AppDbContext db, InstallmentService installmen
             && item.CampusId == campus.Id && item.AcademicTermId == term.Id, cancellationToken);
         if (existing is not null) return existing.PublicId;
 
-        var requirements = await db.AdmissionRequirements.AsNoTracking().Where(item => item.InstitutionId == institutionId)
-            .Select(item => item.Id).ToListAsync(cancellationToken);
+        var requirements = await db.AdmissionRequirements.AsNoTracking().Where(item => item.InstitutionId == institutionId
+                && item.IsActive && (item.ApplicantType == null || item.ApplicantType == request.Type))
+            .Select(item => new ApplicationRequirement
+            {
+                AdmissionRequirementId = item.Id,
+                Code = item.Code,
+                Name = item.Name,
+                IsRequired = item.IsRequired,
+            }).ToListAsync(cancellationToken);
         var application = new AdmissionApplication
         {
             ApplicantId = owner,
@@ -115,7 +122,7 @@ public sealed class PortalService(AppDbContext db, InstallmentService installmen
             AcademicTermId = term.Id,
             Type = request.Type,
             ApplicationNumber = $"APP-{DateTime.UtcNow:yyyy}-{Guid.NewGuid():N}",
-            Requirements = requirements.Select(id => new ApplicationRequirement { AdmissionRequirementId = id }).ToList(),
+            Requirements = requirements,
         };
         db.AdmissionApplications.Add(application);
         await db.SaveChangesAsync(cancellationToken);

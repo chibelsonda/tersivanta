@@ -2,6 +2,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Tersivanta.Api.Common.Api;
+using Tersivanta.Api.Common.Security;
 using Tersivanta.Api.Common.Validation;
 using Tersivanta.Api.Features.Graduation.Requests;
 using Tersivanta.Api.Features.Graduation.Responses;
@@ -36,7 +37,7 @@ public sealed class GraduationController(GraduationService service) : BaseApiCon
         return CreatedResponse(await service.RequestApprovalAsync(User, studentPublicId, request, cancellationToken), "Graduation approval requested.");
     }
 
-    [Authorize(Roles = "registrar,admin")]
+    [Authorize(Policy = WorkflowPermissions.DecideGraduation)]
     [HttpPost("approvals/{publicId:guid}/decision")]
     [ProducesResponseType<ApiResponse<GraduationApprovalResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> DecideApproval(Guid publicId, DecideGraduationApprovalRequest request, IValidator<DecideGraduationApprovalRequest> validator, CancellationToken cancellationToken)

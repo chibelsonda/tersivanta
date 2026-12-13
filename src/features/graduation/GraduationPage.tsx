@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { graduationApi } from "@/features/graduation/graduationApi";
+import { useWorkflowAccess } from "@/shared/api/workflowApi";
 import {
   ErrorBanner,
   LoadingBlock,
@@ -37,6 +38,8 @@ function statusClasses(status: string) {
 
 export default function GraduationPage() {
   const client = useQueryClient();
+  const workflow = useWorkflowAccess();
+  const canDecide = workflow.data?.operations.includes("graduation.decide");
   const [success, setSuccess] = useState("");
   const overviewQuery = useQuery({
     queryKey: ["graduation-overview"],
@@ -129,6 +132,13 @@ export default function GraduationPage() {
           </div>
         }
       />
+      {workflow.error && (
+        <ErrorBanner
+          title="Graduation approval permissions are unavailable."
+          message={workflow.error.message}
+          onRetry={() => void workflow.refetch()}
+        />
+      )}
       {queryError && (
         <ErrorBanner
           title="Graduation data is unavailable."
@@ -339,7 +349,7 @@ export default function GraduationPage() {
                             Request approval
                           </Button>
                         )}
-                      {student.approval?.status === "Pending" && (
+                      {canDecide && student.approval?.status === "Pending" && (
                         <>
                           <Button
                             className="inline-flex items-center gap-2 rounded-md bg-emerald-600 px-2 py-1 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"

@@ -62,7 +62,10 @@ export default function RegisterApplicantPage() {
         >
           <label>
             Institution
-            <Select {...register("institutionPublicId")}>
+            <Select
+              aria-label="Institution"
+              {...register("institutionPublicId")}
+            >
               <option value="">Select an institution</option>
               {institutions.data?.map((item) => (
                 <option key={item.publicId} value={item.publicId}>

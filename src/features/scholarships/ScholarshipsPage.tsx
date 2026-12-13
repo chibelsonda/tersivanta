@@ -1,4 +1,4 @@
-import { getAuthenticatedUser } from "@/shared/api/client";
+import { useWorkflowAccess } from "@/shared/api/workflowApi";
 import ScholarshipSetup from "@/features/scholarships/ScholarshipSetup";
 import { useState } from "react";
 import { Award, Check, HandCoins, ShieldCheck, Users } from "lucide-react";
@@ -17,9 +17,11 @@ import { date, money } from "@/shared/utils/format";
 
 export default function ScholarshipsPage() {
   const client = useQueryClient();
-  const canAllocate = ["admin", "registrar"].includes(
-    getAuthenticatedUser()?.role ?? "",
+  const workflow = useWorkflowAccess();
+  const canAllocate = workflow.data?.operations.includes(
+    "scholarships.allocate",
   );
+  const canDecide = workflow.data?.operations.includes("scholarships.decide");
   const query = useQuery({
     queryKey: ["scholarship-overview"],
     queryFn: scholarshipsApi.scholarshipOverview,
@@ -129,6 +131,13 @@ export default function ScholarshipsPage() {
           )
         }
       />
+      {workflow.error && (
+        <ErrorBanner
+          title="Scholarship permissions are unavailable."
+          message={workflow.error.message}
+          onRetry={() => void workflow.refetch()}
+        />
+      )}
       {query.data?.term && (
         <ScholarshipSetup
           term={query.data.term.publicId}
@@ -330,69 +339,71 @@ export default function ScholarshipsPage() {
                         <strong>{money(selected.remainingAmount)}</strong>
                       </div>
                     </div>
-                    <div className="decision-section">
-                      <p className="eyebrow">REVIEW DECISION</p>
-                      <h3>Record an outcome</h3>
-                      <div className="decision-toggle">
-                        <Button
-                          className={decision === "Approved" ? "active" : ""}
-                          onClick={() => setDecision("Approved")}
-                        >
-                          Approve
-                        </Button>
-                        <Button
-                          className={decision === "Rejected" ? "active" : ""}
-                          onClick={() => setDecision("Rejected")}
-                        >
-                          Reject
-                        </Button>
-                      </div>
-                      {decision === "Approved" && (
+                    {canDecide && (
+                      <div className="decision-section">
+                        <p className="eyebrow">REVIEW DECISION</p>
+                        <h3>Record an outcome</h3>
+                        <div className="decision-toggle">
+                          <Button
+                            className={decision === "Approved" ? "active" : ""}
+                            onClick={() => setDecision("Approved")}
+                          >
+                            Approve
+                          </Button>
+                          <Button
+                            className={decision === "Rejected" ? "active" : ""}
+                            onClick={() => setDecision("Rejected")}
+                          >
+                            Reject
+                          </Button>
+                        </div>
+                        {decision === "Approved" && (
+                          <label className="compact-label">
+                            Award amount
+                            <Input
+                              value={award}
+                              type="number"
+                              min="0.01"
+                              step="0.01"
+                              placeholder="Enter amount in PHP"
+                              onChange={(event) => setAward(event.target.value)}
+                            />
+                          </label>
+                        )}
                         <label className="compact-label">
-                          Award amount
-                          <Input
-                            value={award}
-                            type="number"
-                            min="0.01"
-                            step="0.01"
-                            placeholder="Enter amount in PHP"
-                            onChange={(event) => setAward(event.target.value)}
+                          {decision === "Approved"
+                            ? "Decision note (optional)"
+                            : "Reason for rejection"}
+                          <Textarea
+                            value={reason}
+                            placeholder={
+                              decision === "Approved"
+                                ? "Add context for the award decision"
+                                : "Explain why this application was rejected"
+                            }
+                            onChange={(event) => setReason(event.target.value)}
                           />
                         </label>
-                      )}
-                      <label className="compact-label">
-                        {decision === "Approved"
-                          ? "Decision note (optional)"
-                          : "Reason for rejection"}
-                        <Textarea
-                          value={reason}
-                          placeholder={
-                            decision === "Approved"
-                              ? "Add context for the award decision"
-                              : "Explain why this application was rejected"
+                        <Button
+                          className="button primary full-width"
+                          disabled={
+                            busy ||
+                            selected.status !== "Submitted" ||
+                            !selected.hasConfirmedEnrollment
                           }
-                          onChange={(event) => setReason(event.target.value)}
-                        />
-                      </label>
-                      <Button
-                        className="button primary full-width"
-                        disabled={
-                          busy ||
-                          selected.status !== "Submitted" ||
-                          !selected.hasConfirmedEnrollment
-                        }
-                        onClick={decide}
-                      >
-                        <HandCoins size={15} />
-                        {busy ? "Saving decision…" : "Save decision"}
-                      </Button>
-                      {!selected.hasConfirmedEnrollment && (
-                        <small className="decision-hint">
-                          A confirmed enrollment is required before an award can
-                          be recorded.
-                        </small>
-                      )}
-                    </div>
+                          onClick={decide}
+                        >
+                          <HandCoins size={15} />
+                          {busy ? "Saving decision…" : "Save decision"}
+                        </Button>
+                        {!selected.hasConfirmedEnrollment && (
+                          <small className="decision-hint">
+                            A confirmed enrollment is required before an award
+                            can be recorded.
+                          </small>
+                        )}
+                      </div>
+                    )}
                     {canAllocate &&
                       selected.status === "Approved" &&
                       selected.remainingAmount > 0 && (

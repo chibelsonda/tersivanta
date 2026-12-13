@@ -1,6 +1,7 @@
 import type {
   Enrollment,
   EnrollmentOptions,
+  EnrollmentReview,
   EnrollmentValidation,
   EnrollmentWaitlist,
   EnrollmentAmendment,
@@ -8,6 +9,11 @@ import type {
 import { request } from "@/shared/api/client";
 
 export const enrollmentApi = {
+  review: (page: number, signal: AbortSignal) =>
+    request<{ items: EnrollmentReview[]; total: number }>(
+      `/enrollments/review?page=${page}&pageSize=10`,
+      { signal },
+    ),
   waitlist: (id: string, signal: AbortSignal) =>
     request<EnrollmentWaitlist[]>(`/enrollments/${id}/waitlist`, { signal }),
   setWaitlist: (id: string, offering: string, join: boolean) =>

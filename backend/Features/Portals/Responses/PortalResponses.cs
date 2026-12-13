@@ -12,7 +12,8 @@ public sealed record StudentPortalResponse(
 public sealed record StudentPortalEnrollment(Guid PublicId, string Term, string Status, decimal Units, IReadOnlyList<StudentPortalClass> Classes);
 public sealed record StudentPortalClass(string Subject, string Section, string Days, TimeSpan? Start, TimeSpan? End, string Room);
 public sealed record StudentPortalGrade(string Subject, string Term, decimal Grade, string Remarks);
-public sealed record StudentPortalStatement(string Term, decimal Assessed, decimal Balance, IReadOnlyList<StudentPortalEntry> Entries, IReadOnlyList<AssessmentInstallmentResponse> Installments);
+public sealed record StudentPortalStatement(Guid AcademicTermPublicId, string Term, decimal Assessed, decimal Balance,
+    IReadOnlyList<StudentPortalEntry> Entries, IReadOnlyList<AssessmentInstallmentResponse> Installments);
 public sealed record StudentPortalEntry(Guid PublicId, DateTime Date, string Type, string Description, decimal Amount);
 public sealed record StudentPortalStatus(string Label, string Status);
 public sealed record StudentPortalNotice(string Title, string Message, DateTime? PublishedAt);

@@ -10,11 +10,36 @@ using Tersivanta.Api.Features.Finance.Services;
 namespace Tersivanta.Api.Features.Finance.Controllers;
 
 [ApiController, Authorize(Roles = "admin,registrar,accounting"), Route("api/v1/finance")]
-public sealed class FinanceController(FinanceService service, TuitionScheduleService tuitionSchedules, InstallmentService installments) : BaseApiController
+public sealed class FinanceController(FinanceService service, TuitionScheduleService tuitionSchedules, InstallmentService installments, CollectionService collections) : BaseApiController
 {
     [HttpGet("overview")]
     [ProducesResponseType<ApiResponse<FinanceOverviewResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Overview(CancellationToken cancellationToken) => OkResponse(await service.GetOverviewAsync(User, cancellationToken));
+
+    [HttpGet("collections"), Authorize(Roles = "admin,accounting")]
+    [ProducesResponseType<ApiResponse<DailyCollectionsResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> DailyCollections([FromQuery] DailyCollectionsRequest request, IValidator<DailyCollectionsRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return OkResponse(await collections.GetDailyReportAsync(User, request, cancellationToken));
+    }
+
+    [HttpGet("collections/reconciliations"), Authorize(Roles = "admin,accounting")]
+    [ProducesResponseType<ApiResponse<PagedResponse<CollectionReconciliationResponse>>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ReconciliationHistory([FromQuery] DailyCollectionsRequest request, IValidator<DailyCollectionsRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return OkResponse(await collections.GetHistoryAsync(User, request, cancellationToken));
+    }
+
+    [HttpPost("collections/reconciliations"), Authorize(Roles = "admin,accounting")]
+    [ProducesResponseType<ApiResponse<CollectionReconciliationResponse>>(StatusCodes.Status201Created)]
+    public async Task<IActionResult> SaveReconciliation(SaveCollectionReconciliationRequest request,
+        IValidator<SaveCollectionReconciliationRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return CreatedResponse(await collections.SaveReconciliationAsync(User, request, cancellationToken), "Reconciliation recorded.");
+    }
 
     [HttpGet("students/{studentPublicId:guid}/accounts/{termPublicId:guid}")]
     [ProducesResponseType<ApiResponse<FinanceAccountDetailResponse>>(StatusCodes.Status200OK)]

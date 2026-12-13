@@ -1,5 +1,6 @@
 import InstitutionImports from "@/features/administration/InstitutionImports";
 import InstitutionConfiguration from "@/features/administration/InstitutionConfiguration";
+import WorkflowConfigurationPanel from "@/features/administration/WorkflowConfigurationPanel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ClipboardCheck, ShieldCheck, UserCog } from "lucide-react";
 import { useState } from "react";
@@ -123,6 +124,7 @@ export default function AdministrationPage() {
         }
       />
       <InstitutionConfiguration access={query.data} />
+      <WorkflowConfigurationPanel />
       <InstitutionImports />
       {error && (
         <ErrorBanner

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import HostedCheckoutPanel from "@/features/finance/HostedCheckoutPanel";
 import { portalApi } from "@/features/portals/portalApi";
 import { ErrorBanner, LoadingBlock } from "@/shared/components/AsyncState";
 import { PageHeading } from "@/shared/components/PageHeading";
@@ -93,11 +94,12 @@ export default function StudentPortalPage() {
               <p className="text-sm">No assessments posted.</p>
             )}
             {student.statements.map((item) => (
-              <div key={item.term} className="text-sm">
+              <div key={item.academicTermPublicId} className="text-sm">
                 <h3 className="font-semibold">{item.term}</h3>
                 <p>
-                  Assessed {money(item.assessed)} · Balance{" "}
-                  {money(item.balance)}
+                  Assessed {money(item.assessed)} ·{" "}
+                  {item.balance < 0 ? "Account credit" : "Balance"}{" "}
+                  {money(Math.abs(item.balance))}
                 </p>
                 {item.installments.map((installment) => (
                   <p key={installment.sequence}>
@@ -118,6 +120,10 @@ export default function StudentPortalPage() {
                     )}
                   </p>
                 ))}
+                <HostedCheckoutPanel
+                  studentPublicId={student.publicId}
+                  academicTermPublicId={item.academicTermPublicId}
+                />
               </div>
             ))}
           </section>

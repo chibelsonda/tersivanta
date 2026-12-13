@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using FluentValidation;
 using Tersivanta.Api.Common.Validation;
 using Tersivanta.Api.Common.Api;
+using Tersivanta.Api.Common.Security;
 using Tersivanta.Api.Features.Admissions.Requests;
 using Tersivanta.Api.Features.Admissions.Responses;
 using Tersivanta.Api.Features.Admissions.Services;
@@ -10,8 +11,26 @@ using Tersivanta.Api.Features.Admissions.Services;
 namespace Tersivanta.Api.Features.Admissions.Controllers;
 
 [ApiController, Authorize(Roles = "admin,registrar,admission_officer"), Route("api/v1/admissions")]
-public sealed class AdmissionsController(AdmissionService service) : BaseApiController
+public sealed class AdmissionsController(AdmissionService service, AdmissionConfigurationService configuration) : BaseApiController
 {
+    [HttpGet("settings"), Authorize(Roles = "admin")]
+    public async Task<IActionResult> Settings([FromQuery] Guid? termPublicId, CancellationToken cancellationToken) =>
+        OkResponse(await configuration.GetAsync(User, termPublicId, cancellationToken));
+
+    [HttpPut("settings/requirements"), Authorize(Roles = "admin")]
+    public async Task<IActionResult> SaveRequirement(SaveAdmissionRequirementRequest request, IValidator<SaveAdmissionRequirementRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return OkResponse(await configuration.SaveRequirementAsync(User, request, cancellationToken));
+    }
+
+    [HttpPut("settings/quotas"), Authorize(Roles = "admin")]
+    public async Task<IActionResult> SaveQuota(SetAdmissionQuotaRequest request, IValidator<SetAdmissionQuotaRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return OkResponse(await configuration.SaveQuotaAsync(User, request, cancellationToken));
+    }
+
     [HttpGet]
     [ProducesResponseType<ApiResponse<PagedResponse<AdmissionListItemResponse>>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] int page = 1, [FromQuery] int pageSize = 25, CancellationToken cancellationToken = default) => OkResponse(await service.ListAsync(User, page, pageSize, cancellationToken));
@@ -26,9 +45,19 @@ public sealed class AdmissionsController(AdmissionService service) : BaseApiCont
 
     [HttpPost("{publicId:guid}/requirements/{requirementPublicId:guid}/verify")]
     [ProducesResponseType<ApiResponse<AdmissionDetailResponse>>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> VerifyRequirement(Guid publicId, Guid requirementPublicId, CancellationToken cancellationToken) => OkResponse(await service.VerifyRequirementAsync(User, publicId, requirementPublicId, cancellationToken), "Requirement verified.");
+    public async Task<IActionResult> VerifyRequirement(Guid publicId, Guid requirementPublicId,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] VerifyAdmissionRequirementRequest? request,
+        IValidator<VerifyAdmissionRequirementRequest> validator, CancellationToken cancellationToken)
+    {
+        if (request is not null) await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return OkResponse(await service.VerifyRequirementAsync(User, publicId, requirementPublicId, request?.Note, cancellationToken), "Requirement verified.");
+    }
 
-    [HttpPost("{publicId:guid}/decision")]
+    [HttpPost("{publicId:guid}/recommendation"), Authorize(Policy = WorkflowPermissions.RecommendAdmission)]
+    public async Task<IActionResult> Recommend(Guid publicId, CancellationToken cancellationToken) =>
+        OkResponse(await service.RecommendAcceptanceAsync(User, publicId, cancellationToken), "Acceptance recommendation recorded.");
+
+    [HttpPost("{publicId:guid}/decision"), Authorize(Policy = WorkflowPermissions.DecideAdmission)]
     [ProducesResponseType<ApiResponse<AdmissionDetailResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Decide(Guid publicId, DecideAdmissionRequest request, IValidator<DecideAdmissionRequest> validator, CancellationToken cancellationToken)
     {

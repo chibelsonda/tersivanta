@@ -20,7 +20,8 @@ public sealed record PostPaymentRequest(
     Guid AcademicTermPublicId,
     decimal Amount,
     string Reference,
-    string IdempotencyKey);
+    string IdempotencyKey,
+    Guid? PaymentMethodPublicId = null);
 
 public sealed class PostPaymentRequestValidator : AbstractValidator<PostPaymentRequest>
 {
@@ -31,6 +32,19 @@ public sealed class PostPaymentRequestValidator : AbstractValidator<PostPaymentR
         RuleFor(request => request.Amount).GreaterThan(0).PrecisionScale(14, 2, false);
         RuleFor(request => request.Reference).NotEmpty().MaximumLength(80);
         RuleFor(request => request.IdempotencyKey).NotEmpty().MaximumLength(120);
+        RuleFor(request => request.PaymentMethodPublicId).NotEqual(Guid.Empty);
+    }
+}
+
+public sealed record SavePaymentMethodRequest(Guid? PublicId, string Name, bool? IsActive);
+
+public sealed class SavePaymentMethodValidator : AbstractValidator<SavePaymentMethodRequest>
+{
+    public SavePaymentMethodValidator()
+    {
+        RuleFor(request => request.PublicId).NotEqual(Guid.Empty);
+        RuleFor(request => request.Name).NotEmpty().MaximumLength(80);
+        RuleFor(request => request.IsActive).NotNull();
     }
 }
 

@@ -1,3 +1,7 @@
+import { Link } from "react-router-dom";
+import { AdmissionSettingsPanel } from "@/features/admissions/AdmissionSettingsPanel";
+import { useWorkflowAccess } from "@/shared/api/workflowApi";
+import { getAuthenticatedUser } from "@/shared/api/client";
 import { downloadFile } from "@/shared/utils/download";
 import { useEffect, useState } from "react";
 import {
@@ -11,7 +15,7 @@ import {
   UserRoundCheck,
   X,
 } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { admissionsApi } from "@/features/admissions/admissionsApi";
 import { ErrorBanner } from "@/shared/components/AsyncState";
 import { Button, Input, Textarea } from "@/shared/components/FormControls";
@@ -19,6 +23,12 @@ import { PageHeading } from "@/shared/components/PageHeading";
 import { date, initials } from "@/shared/utils/format";
 
 export default function AdmissionsPage() {
+  const [showSettings, setShowSettings] = useState(false);
+  const [page, setPage] = useState(1);
+  const [verification, setVerification] = useState<{
+    id: string;
+    note: string;
+  } | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -31,21 +41,37 @@ export default function AdmissionsPage() {
   const [interviewer, setInterviewer] = useState("");
   const [interviewScheduledAt, setInterviewScheduledAt] = useState("");
   const list = useQuery({
-    queryKey: ["admissions"],
-    queryFn: admissionsApi.admissions,
+    queryKey: ["admissions", page],
+    queryFn: ({ signal }) => admissionsApi.admissions(page, signal),
+    placeholderData: keepPreviousData,
   });
   const detail = useQuery({
     queryKey: ["admission", selectedId],
     queryFn: () => admissionsApi.admission(selectedId!),
     enabled: Boolean(selectedId),
   });
+  const workflow = useWorkflowAccess();
+  const canManageSettings = getAuthenticatedUser()?.role === "admin";
+  const canDecide = workflow.data?.operations.includes("admissions.decide");
+  const canRecommend = workflow.data?.operations.includes(
+    "admissions.recommend",
+  );
+  const requiresRecommendation =
+    workflow.data?.rules.requireAdmissionRecommendation;
+  const recommendation = detail.data?.recommendedAtUtc;
   const applications = list.data?.items ?? [];
+  const total = list.data?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / 25));
+  const closed =
+    detail.data?.status === "Rejected" ||
+    (detail.data?.status === "Accepted" && detail.data.converted);
   const pending =
     detail.data?.requirements.filter(
       (item) => item.status !== "Verified" && item.isRequired,
     ) ?? [];
   useEffect(() => {
     setReason("");
+    setVerification(null);
     setError("");
   }, [selectedId]);
   async function run(action: () => Promise<void>) {
@@ -73,13 +99,23 @@ export default function AdmissionsPage() {
         description="Review applicant journeys, verify requirements and record auditable decisions."
         actions={
           <>
+            {canManageSettings && (
+              <Button
+                className="button secondary"
+                aria-expanded={showSettings}
+                onClick={() => setShowSettings(!showSettings)}
+              >
+                Admission settings
+              </Button>
+            )}
             <Button className="button secondary" onClick={() => list.refetch()}>
               <RefreshCw size={15} /> Refresh
             </Button>
-            <Button className="button primary">New application</Button>
           </>
         }
       />
+      {canManageSettings && showSettings && <AdmissionSettingsPanel />}
+
       {list.isError ? (
         <ErrorBanner
           title="Admission queue is unavailable."
@@ -93,7 +129,7 @@ export default function AdmissionsPage() {
               <span className="live-dot" /> All applications
             </span>
             <span className="toolbar-count">
-              {applications.length} records loaded
+              {total} {total === 1 ? "application" : "applications"}
             </span>
           </div>
           <div className="table-card">
@@ -128,6 +164,13 @@ export default function AdmissionsPage() {
                       >
                         {application.status}
                       </span>
+                      {requiresRecommendation &&
+                        application.recommendedAtUtc &&
+                        application.status !== "Accepted" && (
+                          <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                            Awaiting final decision
+                          </p>
+                        )}
                     </td>
                     <td>
                       <Button
@@ -144,6 +187,27 @@ export default function AdmissionsPage() {
                 ))}
               </tbody>
             </table>
+            {pageCount > 1 && (
+              <div className="table-footer flex flex-wrap items-center justify-end gap-2">
+                <Button
+                  className="button secondary compact"
+                  disabled={page === 1 || list.isFetching}
+                  onClick={() => setPage(page - 1)}
+                >
+                  Previous
+                </Button>
+                <span>
+                  Page {page} of {pageCount}
+                </span>
+                <Button
+                  className="button secondary compact"
+                  disabled={page >= pageCount || list.isFetching}
+                  onClick={() => setPage(page + 1)}
+                >
+                  Next
+                </Button>
+              </div>
+            )}
             {!applications.length && !list.isLoading && (
               <div className="empty-state">
                 <FileCheck2 size={30} />
@@ -218,9 +282,29 @@ export default function AdmissionsPage() {
                       <strong>{detail.data.type}</strong>
                     </div>
                     <div>
+                      <span>Academic term</span>
+                      <strong>
+                        {detail.data.academicTerm ?? "Unassigned"}
+                      </strong>
+                    </div>
+                    <div>
                       <span>Converted student</span>
                       <strong>
-                        {detail.data.converted ? "Yes" : "Not yet"}
+                        {detail.data.studentPublicId &&
+                        ["admin", "registrar", "admission_officer"].includes(
+                          getAuthenticatedUser()?.role ?? "",
+                        ) ? (
+                          <Link
+                            className="text-indigo-600 dark:text-indigo-300"
+                            to={`/app/students/${detail.data.studentPublicId}`}
+                          >
+                            View student record
+                          </Link>
+                        ) : detail.data.converted ? (
+                          "Yes"
+                        ) : (
+                          "Not yet"
+                        )}
                       </strong>
                     </div>
                   </div>
@@ -240,49 +324,133 @@ export default function AdmissionsPage() {
                       </span>
                     </div>
                     <div className="requirement-list">
-                      {detail.data.requirements.map((requirement) => (
-                        <div
-                          key={requirement.publicId}
-                          className="requirement-row"
-                        >
-                          <span
-                            className={`requirement-icon ${requirement.status === "Verified" ? "verified" : ""}`}
-                          >
-                            {requirement.status === "Verified" ? (
-                              <Check size={15} />
-                            ) : (
-                              <FileCheck2 size={15} />
-                            )}
-                          </span>
-                          <span>
-                            <strong>{requirement.name}</strong>
-                            <small>
-                              {requirement.isRequired ? "Required" : "Optional"}{" "}
-                              · {requirement.status}
-                            </small>
-                          </span>
-                          {requirement.status !== "Verified" ? (
-                            <Button
-                              className="button secondary compact"
-                              disabled={busy}
-                              onClick={() =>
-                                run(() =>
-                                  admissionsApi
-                                    .verifyAdmissionRequirement(
-                                      selectedId,
-                                      requirement.publicId,
-                                    )
-                                    .then(() => undefined),
+                      {detail.data.requirements.map((requirement) => {
+                        const verifiedFile = detail.data?.documents.some(
+                          (document) =>
+                            document.hasContent &&
+                            document.status === "Verified" &&
+                            [
+                              requirement.code.toLowerCase(),
+                              requirement.name.toLowerCase(),
+                            ].includes(document.documentType.toLowerCase()),
+                        );
+                        return (
+                          <div key={requirement.publicId}>
+                            <div className="requirement-row">
+                              <span
+                                className={`requirement-icon ${requirement.status === "Verified" ? "verified" : ""}`}
+                              >
+                                {requirement.status === "Verified" ? (
+                                  <Check size={15} />
+                                ) : (
+                                  <FileCheck2 size={15} />
+                                )}
+                              </span>
+                              <span>
+                                <strong>{requirement.name}</strong>
+                                <small>
+                                  {requirement.isRequired
+                                    ? "Required"
+                                    : "Optional"}{" "}
+                                  · {requirement.status}
+                                </small>
+                                {requirement.verificationNote && (
+                                  <small>{requirement.verificationNote}</small>
+                                )}
+                              </span>
+                              {requirement.status === "Verified" ? (
+                                <ShieldCheck
+                                  className="verified-mark"
+                                  size={16}
+                                />
+                              ) : (
+                                !closed && (
+                                  <Button
+                                    className="button secondary compact"
+                                    disabled={busy}
+                                    onClick={() => {
+                                      if (verifiedFile) {
+                                        void run(async () => {
+                                          await admissionsApi.verifyAdmissionRequirement(
+                                            selectedId,
+                                            requirement.publicId,
+                                          );
+                                        });
+                                      } else {
+                                        setVerification({
+                                          id: requirement.publicId,
+                                          note: "",
+                                        });
+                                      }
+                                    }}
+                                  >
+                                    {verifiedFile
+                                      ? "Verify requirement"
+                                      : "Record in-person check"}
+                                  </Button>
                                 )
-                              }
-                            >
-                              Verify
-                            </Button>
-                          ) : (
-                            <ShieldCheck className="verified-mark" size={16} />
-                          )}
-                        </div>
-                      ))}
+                              )}
+                            </div>
+                            {verification?.id === requirement.publicId &&
+                              !closed && (
+                                <form
+                                  className="grid gap-2 px-3 pb-3"
+                                  onSubmit={(event) => {
+                                    event.preventDefault();
+                                    void run(async () => {
+                                      await admissionsApi.verifyAdmissionRequirement(
+                                        selectedId,
+                                        requirement.publicId,
+                                        verification.note.trim(),
+                                      );
+                                      setVerification(null);
+                                    });
+                                  }}
+                                >
+                                  <label className="form-label">
+                                    In-person verification note
+                                    <Textarea
+                                      className="input"
+                                      required
+                                      maxLength={500}
+                                      value={verification.note}
+                                      onChange={(event) =>
+                                        setVerification({
+                                          id: requirement.publicId,
+                                          note: event.target.value,
+                                        })
+                                      }
+                                    />
+                                  </label>
+                                  <div className="flex gap-2">
+                                    <Button
+                                      className="button primary compact"
+                                      type="submit"
+                                      disabled={
+                                        busy || !verification.note.trim()
+                                      }
+                                    >
+                                      Save verification
+                                    </Button>
+                                    <Button
+                                      className="button secondary compact"
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() => setVerification(null)}
+                                    >
+                                      Cancel
+                                    </Button>
+                                  </div>
+                                </form>
+                              )}
+                          </div>
+                        );
+                      })}
+                      {detail.data.requirements.length === 0 && (
+                        <p className="text-sm">
+                          No document requirements for this application.
+                        </p>
+                      )}
                     </div>
                   </section>
                   <div className="grid gap-4 lg:grid-cols-3">
@@ -317,8 +485,17 @@ export default function AdmissionsPage() {
                             setDocumentType(event.target.value)
                           }
                           placeholder="Document type"
+                          aria-label="Document type"
+                          list="admission-document-types"
                           required
                         />
+                        <datalist id="admission-document-types">
+                          {detail.data.requirements.map((item) => (
+                            <option key={item.code} value={item.code}>
+                              {item.name}
+                            </option>
+                          ))}
+                        </datalist>
                         <Input
                           className="w-full rounded-md border border-slate-200 px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                           key={fileInputKey}
@@ -330,7 +507,7 @@ export default function AdmissionsPage() {
                         />
                         <Button
                           className="button secondary compact"
-                          disabled={busy}
+                          disabled={busy || closed}
                           type="submit"
                         >
                           Upload document
@@ -366,25 +543,27 @@ export default function AdmissionsPage() {
                                 Download
                               </Button>
                             )}
-                            {document.status === "Submitted" && (
-                              <Button
-                                className="mt-1 font-semibold text-indigo-600 dark:text-indigo-300"
-                                disabled={busy}
-                                onClick={() =>
-                                  void run(() =>
-                                    admissionsApi
-                                      .updateAdmissionDocument(
-                                        selectedId,
-                                        document.publicId,
-                                        { status: "Verified" },
-                                      )
-                                      .then(() => undefined),
-                                  )
-                                }
-                              >
-                                Verify
-                              </Button>
-                            )}
+                            {!closed &&
+                              document.hasContent &&
+                              document.status === "Submitted" && (
+                                <Button
+                                  className="mt-1 font-semibold text-indigo-600 dark:text-indigo-300"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void run(() =>
+                                      admissionsApi
+                                        .updateAdmissionDocument(
+                                          selectedId,
+                                          document.publicId,
+                                          { status: "Verified" },
+                                        )
+                                        .then(() => undefined),
+                                    )
+                                  }
+                                >
+                                  Verify
+                                </Button>
+                              )}
                           </div>
                         ))}
                         {!detail.data.documents.length && (
@@ -585,62 +764,124 @@ export default function AdmissionsPage() {
                   <section className="drawer-section decision-section">
                     <p className="eyebrow">DECISION</p>
                     <h3>Record admission outcome</h3>
-                    <Textarea
-                      value={reason}
-                      onChange={(event) => setReason(event.target.value)}
-                      placeholder="Add a note or condition for the applicant"
-                    />
                     {error && (
-                      <div className="drawer-error">
+                      <div className="drawer-error" role="alert">
                         <CircleAlert size={15} /> {error}
                       </div>
                     )}
-                    <div className="decision-actions">
-                      <Button
-                        className="button secondary"
-                        disabled={busy || pending.length > 0}
-                        onClick={() =>
-                          run(() =>
-                            admissionsApi
-                              .decideAdmission(selectedId, "Rejected", reason)
-                              .then(() => undefined),
-                          )
-                        }
-                      >
-                        Reject
-                      </Button>
-                      <Button
-                        className="button secondary"
-                        disabled={busy || pending.length > 0}
-                        onClick={() =>
-                          run(() =>
-                            admissionsApi
-                              .decideAdmission(selectedId, "Waitlisted", reason)
-                              .then(() => undefined),
-                          )
-                        }
-                      >
-                        Waitlist
-                      </Button>
-                      <Button
-                        className="button primary"
-                        disabled={busy || pending.length > 0}
-                        onClick={() =>
-                          run(() =>
-                            admissionsApi
-                              .decideAdmission(selectedId, "Accepted", reason)
-                              .then(() => undefined),
-                          )
-                        }
-                      >
-                        Accept & convert
-                      </Button>
-                    </div>
-                    {pending.length > 0 && (
+                    {workflow.error && (
+                      <ErrorBanner
+                        title="Decision permissions are unavailable."
+                        message={workflow.error.message}
+                        onRetry={() => void workflow.refetch()}
+                      />
+                    )}
+                    {!closed && requiresRecommendation && (
+                      <div className="mb-3 space-y-2 text-sm">
+                        {recommendation ? (
+                          <p>
+                            Acceptance recommended {date(recommendation)}.
+                            {detail.data.recommendedByCurrentUser &&
+                              " A different staff member must record final acceptance."}
+                          </p>
+                        ) : (
+                          <>
+                            <p>
+                              Final acceptance requires a staff recommendation.
+                            </p>
+                            {canRecommend && (
+                              <Button
+                                className="button secondary"
+                                disabled={busy || pending.length > 0}
+                                onClick={() =>
+                                  run(async () => {
+                                    await admissionsApi.recommendAcceptance(
+                                      selectedId,
+                                    );
+                                  })
+                                }
+                              >
+                                Recommend acceptance
+                              </Button>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )}
+                    {!closed && canDecide && (
+                      <>
+                        <label className="form-label">
+                          Decision note for the applicant
+                          <Textarea
+                            value={reason}
+                            maxLength={500}
+                            onChange={(event) => setReason(event.target.value)}
+                            placeholder="Add a note or explain any conditions"
+                          />
+                        </label>
+                        <div className="decision-actions">
+                          {(
+                            [
+                              ["Rejected", "Reject", !reason.trim()],
+                              ["Waitlisted", "Waitlist", false],
+                              [
+                                "ConditionallyAccepted",
+                                "Accept with conditions",
+                                !reason.trim(),
+                              ],
+                              [
+                                "Accepted",
+                                "Accept and convert",
+                                pending.length > 0 ||
+                                  (requiresRecommendation &&
+                                    (!recommendation ||
+                                      detail.data.recommendedByCurrentUser)),
+                              ],
+                            ] as const
+                          ).map(([decision, label, disabled]) => (
+                            <Button
+                              key={decision}
+                              className={`button ${decision === "Accepted" ? "primary" : "secondary"}`}
+                              disabled={
+                                busy ||
+                                disabled ||
+                                detail.data?.status === decision
+                              }
+                              onClick={() =>
+                                run(async () => {
+                                  await admissionsApi.decideAdmission(
+                                    selectedId,
+                                    decision,
+                                    reason.trim(),
+                                  );
+                                  setReason("");
+                                })
+                              }
+                            >
+                              {label}
+                            </Button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                    {!closed && pending.length > 0 && (
                       <small className="decision-hint">
-                        Verify all required documents before accepting this
-                        applicant.
+                        Verify all required documents before final acceptance.
                       </small>
+                    )}
+                    {detail.data.decisions.length > 0 && (
+                      <ul
+                        className="mt-3 space-y-2 text-sm"
+                        aria-label="Decision history"
+                      >
+                        {detail.data.decisions.map((item, index) => (
+                          <li key={`${item.decidedAtUtc}-${index}`}>
+                            <strong>{item.decision}</strong> ·{" "}
+                            {date(item.decidedAtUtc)}
+                            {item.reason && <p>{item.reason}</p>}
+                          </li>
+                        ))}
+                      </ul>
                     )}
                   </section>
                 </div>

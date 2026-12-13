@@ -63,6 +63,12 @@ export default function PaymentReceiptPage() {
           <dt>Payment reference</dt>
           <dd>{receipt.reference}</dd>
         </div>
+        {receipt.paymentMethod && (
+          <div>
+            <dt>Payment method</dt>
+            <dd>{receipt.paymentMethod}</dd>
+          </div>
+        )}
       </dl>
       <p className="text-xs">Ledger reference {receipt.publicId}</p>
     </section>

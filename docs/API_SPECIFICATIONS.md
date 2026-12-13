@@ -61,6 +61,12 @@ Implemented foundation endpoints:
 | POST | `/api/v1/finance/payments` | post an idempotent payment against an outstanding assessment |
 | POST | `/api/v1/finance/payment-intents` | create a provider-neutral pending payment intent with an external payment identifier |
 | POST | `/api/v1/finance/payment-webhooks/{provider}` | reconcile a signed provider settlement/failure webhook into the payment transaction and ledger |
+| GET | `/api/v1/finance/checkout-sessions/availability` | Report whether the signed-in institution has hosted checkout and whether it is live. |
+| GET | `/api/v1/finance/checkout-sessions?studentPublicId={id}&academicTermPublicId={id}` | Read the current account balance and checkout status. Students can access only their own account. |
+| POST | `/api/v1/finance/checkout-sessions` | Open a checkout with the student and term UUIDs, the requested amount, and a `requestId` UUID reused for retries. |
+| POST | `/api/v1/finance/checkout-sessions/{id}/refresh` or `/expire` | Check or close the PayMongo session using the provider API. |
+| POST | `/api/v1/finance/checkout-sessions/{id}/recover` | An authorized administrator or accounting user can verify a supplied PayMongo `sessionId` and relink an interrupted checkout. |
+| POST | `/api/v1/finance/payment-webhooks/paymongo/{institutionPublicId}` | Verify the raw webhook body with `Paymongo-Signature` and reconcile a paid checkout. Returns an acknowledgment envelope. |
 | GET | `/api/v1/scholarships/overview` | scoped current-term scholarship programs and review queue |
 | POST | `/api/v1/scholarships/applications` | create an application for a confirmed-enrolled student |
 | POST | `/api/v1/scholarships/applications/{publicId}/decision` | approve or reject an application with award policy validation |
@@ -111,6 +117,13 @@ binary media type.
 | PUT | `/api/v1/finance/assessments/{id}/installments` | Save a payment schedule |
 | POST | `/api/v1/finance/payments/{id}/refund` or `/reverse` | Append a correction to a posted payment |
 | GET | `/api/v1/payment-receipts/{id}` | Read a scoped payment acknowledgment |
+| GET | `/api/v1/finance/payment-methods` | List active manual payment methods available in the signed-in institution. |
+| GET | `/api/v1/finance/payment-methods/configuration` | List active and retired payment methods as an institution-wide administrator. |
+| PUT | `/api/v1/finance/payment-methods` | Add or update a method as an institution-wide administrator. Send its `publicId` when editing, with `name` and `isActive`. |
+| POST | `/api/v1/finance/payments` | Post a manual payment. An optional `paymentMethodPublicId` records an active method alongside the payment. |
+| GET | `/api/v1/finance/collections?date=YYYY-MM-DD&page=1&pageSize=25` | Read posted payments, refunds, reversals, ledger totals, and the latest reconciliation for one Philippine posting day as an administrator or accounting staff member. Accepts optional `campusPublicId` and `departmentPublicId` filters. |
+| GET | `/api/v1/finance/collections/reconciliations` | Page recorded reviews for the selected posting day and scope using the same query parameters. |
+| POST | `/api/v1/finance/collections/reconciliations` | Record `verifiedNet`, `sourceReference`, and any discrepancy notes against the report's `snapshotToken` and `expectedRevision` (0 for the first review). Retries reuse the same submission `publicId`. A stale report or review returns HTTP 409. |
 | POST | `/api/v1/auth/registration/applicant` | Create an applicant account where registration is enabled |
 | GET | `/api/v1/portals/student` or `/applicant` | Read the signed-in account's portal |
 | GET, POST | `/api/v1/portals/applicant/applications` | Submit an application with POST. Read own details with GET and an application ID suffix |
@@ -122,3 +135,28 @@ binary media type.
 | GET | `/api/v1/imports/history` | Read institution import history |
 | GET | `/api/v1/notifications` | Read the account's workflow inbox |
 | PUT | `/api/v1/administration/users/{id}/scope` | Set the campus, department, and clearance office scope |
+
+## Admissions policy and student activation
+
+| Method | Resource | Operation |
+| --- | --- | --- |
+| GET | `/api/v1/admissions/settings?termPublicId={id}` | Read requirement templates and quotas for the selected term. Institution administrators only. |
+| PUT | `/api/v1/admissions/settings/requirements` | Add, edit, or retire a requirement template. Existing applications retain their checklist. |
+| PUT | `/api/v1/admissions/settings/quotas` | Set a seat limit for a term, campus, and program. Use null for unlimited or 0 to pause new approvals. |
+| POST | `/api/v1/admissions/{id}/requirements/{requirementPublicId}/verify` | Verify a checklist item against an already verified upload, or supply an in-person verification note. |
+| POST | `/api/v1/admissions/{id}/decision` | Record a decision. Final acceptance reserves a quota seat and returns the linked student UUID. |
+| POST | `/api/v1/portals/applicant/applications/{id}/activate-student` | Activate student access for the verified owner of an accepted application and return a new session. Accepts an authenticator code when required. |
+
+## Workflow permissions and review
+
+| Method | Resource | Operation |
+| --- | --- | --- |
+| GET | `/api/v1/workflow/access` | Return the current account's effective workflow operations and institution review rules |
+| GET | `/api/v1/workflow/configuration` | Read role permissions and review settings as an institution-wide administrator |
+| PUT | `/api/v1/workflow/permissions` | Set `operation`, `role`, and `allowed` for an eligible staff role |
+| PUT | `/api/v1/workflow/rules` | Set `requireAdmissionRecommendation` and `requireIndependentEnrollmentConfirmation` |
+| POST | `/api/v1/admissions/{id}/recommendation` | Record the required staff recommendation after verifying all required evidence |
+| GET | `/api/v1/enrollments/review?page=1&pageSize=25` | Page current-term submissions and approvals within the caller's scope and permissions |
+
+Restricted operations return HTTP 403. An ineligible transition, missing
+recommendation, or repeated actor in an independent review returns HTTP 409.

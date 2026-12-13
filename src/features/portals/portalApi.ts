@@ -1,5 +1,6 @@
 import type {
   ApplicantApplication,
+  AuthSession,
   ApplicantPortal,
   ApplicantRegistration,
   IdentityActionResponse,
@@ -26,6 +27,14 @@ export const portalApi = {
     request<ApplicantApplication>(`/portals/applicant/applications/${id}`, {
       signal,
     }),
+  activateStudent: (id: string, mfaCode?: string) =>
+    request<AuthSession>(
+      `/portals/applicant/applications/${id}/activate-student`,
+      {
+        method: "POST",
+        body: JSON.stringify({ mfaCode }),
+      },
+    ),
   submit: (data: {
     campusPublicId: string;
     programPublicId: string;

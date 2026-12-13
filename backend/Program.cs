@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -9,6 +10,7 @@ using Tersivanta.Api.Data;
 using Tersivanta.Api.Common.Api;
 using Tersivanta.Api.Common.Security;
 using Tersivanta.Api.Data.Seeding;
+using Tersivanta.Api.Features.Administration.Services;
 using Tersivanta.Api.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -56,7 +58,16 @@ builder.Services.AddAuthentication("Bearer").AddJwtBearer(options =>
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey)),
     };
 });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(WorkflowPermissions.Manage, policy => policy.RequireAuthenticatedUser()
+        .RequireAssertion(context => WorkflowPermissions.CanManage(context.User)));
+    foreach (var operation in WorkflowPermissions.Catalog)
+        options.AddPolicy(operation.Key, policy => policy.RequireAuthenticatedUser()
+            .AddRequirements(new WorkflowPermissionRequirement(operation.Key)));
+});
+builder.Services.AddScoped<IAuthorizationHandler, WorkflowPermissionHandler>();
+builder.Services.AddScoped<WorkflowAccessService>();
 var configuredConnectionString = builder.Configuration.GetConnectionString("Default")
     ?? builder.Configuration["TERSIVANTA_CONNECTION_STRING"];
 if (string.IsNullOrWhiteSpace(configuredConnectionString) && !isTesting)
@@ -71,10 +82,21 @@ builder.Services.AddScoped<Tersivanta.Api.Features.Dashboard.Services.DashboardS
 builder.Services.AddScoped<Tersivanta.Api.Features.Students.Services.StudentService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Students.Services.StudentAcademicHistoryService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Admissions.Services.AdmissionService>();
+builder.Services.AddScoped<Tersivanta.Api.Features.Admissions.Services.AdmissionConfigurationService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Enrollments.Services.EnrollmentService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Academic.Services.AcademicCatalogService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Scheduling.Services.SchedulingService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Finance.Services.FinanceService>();
+builder.Services.AddScoped<Tersivanta.Api.Features.Finance.Services.CollectionService>();
+builder.Services.AddScoped<Tersivanta.Api.Features.Finance.Services.PaymentMethodService>();
+builder.Services.AddScoped<Tersivanta.Api.Features.Finance.Services.HostedCheckoutService>();
+builder.Services.AddScoped<Tersivanta.Api.Features.Finance.Services.PayMongoConfiguration>();
+builder.Services.AddHttpClient<Tersivanta.Api.Features.Finance.Services.PayMongoClient>(client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(12);
+        client.MaxResponseContentBufferSize = 1024 * 1024;
+    })
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<Tersivanta.Api.Features.Finance.Services.TuitionScheduleService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Finance.Services.InstallmentService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Scholarships.Services.ScholarshipService>();

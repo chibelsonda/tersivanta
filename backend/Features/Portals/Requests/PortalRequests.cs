@@ -1,4 +1,5 @@
 using FluentValidation;
+using Tersivanta.Api.Features.Admissions.Entities;
 
 namespace Tersivanta.Api.Features.Portals.Requests;
 
@@ -6,12 +7,10 @@ public sealed record SubmitApplicationRequest(Guid ProgramPublicId, Guid CampusP
 
 public sealed class SubmitApplicationRequestValidator : AbstractValidator<SubmitApplicationRequest>
 {
-    private static readonly string[] Types = ["Freshman", "Transferee", "Returning", "Graduate"];
-
     public SubmitApplicationRequestValidator()
     {
         RuleFor(request => request.ProgramPublicId).NotEmpty();
         RuleFor(request => request.CampusPublicId).NotEmpty();
-        RuleFor(request => request.Type).Must(type => Types.Contains(type)).WithMessage("Select a supported applicant type.");
+        RuleFor(request => request.Type).Must(type => AdmissionApplication.ApplicantTypes.Contains(type)).WithMessage("Select a supported applicant type.");
     }
 }

@@ -2,6 +2,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Tersivanta.Api.Common.Api;
+using Tersivanta.Api.Common.Security;
 using Tersivanta.Api.Common.Validation;
 using Tersivanta.Api.Features.Scholarships.Requests;
 using Tersivanta.Api.Features.Scholarships.Responses;
@@ -38,7 +39,7 @@ public sealed class ScholarshipController(ScholarshipService service) : BaseApiC
         return CreatedResponse(await service.CreateApplicationAsync(User, request, cancellationToken), "Scholarship application submitted.");
     }
 
-    [HttpPost("applications/{publicId:guid}/decision")]
+    [HttpPost("applications/{publicId:guid}/decision"), Authorize(Policy = WorkflowPermissions.DecideScholarship)]
     [ProducesResponseType<ApiResponse<ScholarshipApplicationResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Decide(Guid publicId, DecideScholarshipApplicationRequest request, IValidator<DecideScholarshipApplicationRequest> validator, CancellationToken cancellationToken)
     {
@@ -46,7 +47,7 @@ public sealed class ScholarshipController(ScholarshipService service) : BaseApiC
         return OkResponse(await service.DecideAsync(User, publicId, request, cancellationToken), "Scholarship decision recorded.");
     }
 
-    [Authorize(Roles = "registrar,admin")]
+    [Authorize(Policy = WorkflowPermissions.AllocateScholarship)]
     [HttpPost("applications/{publicId:guid}/allocations")]
     [ProducesResponseType<ApiResponse<ScholarshipApplicationResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Allocate(Guid publicId, CreateScholarshipAllocationRequest request, IValidator<CreateScholarshipAllocationRequest> validator, CancellationToken cancellationToken)

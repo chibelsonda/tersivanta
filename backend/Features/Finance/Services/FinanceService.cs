@@ -11,7 +11,8 @@ using Tersivanta.Api.Features.Finance.Responses;
 
 namespace Tersivanta.Api.Features.Finance.Services;
 
-public sealed class FinanceService(AppDbContext db, TuitionScheduleService tuitionSchedules, InstallmentService installments, IConfiguration configuration, IHostEnvironment environment, NotificationService notifications)
+public sealed class FinanceService(AppDbContext db, TuitionScheduleService tuitionSchedules, InstallmentService installments, IConfiguration configuration,
+    IHostEnvironment environment, NotificationService notifications, PaymentMethodService paymentMethods)
 {
     public async Task<FinanceOverviewResponse> GetOverviewAsync(ClaimsPrincipal user, CancellationToken cancellationToken)
     {
@@ -54,7 +55,7 @@ public sealed class FinanceService(AppDbContext db, TuitionScheduleService tuiti
             ?? throw new KeyNotFoundException("The academic term was not found in the authorized scope.");
         var enrollment = await db.Enrollments.AsNoTracking().SingleOrDefaultAsync(item => item.StudentId == student.Id && item.AcademicTermId == term.Id && item.Status == "Confirmed", cancellationToken);
         var assessment = await db.Assessments.AsNoTracking().SingleOrDefaultAsync(item => item.StudentId == student.Id && item.AcademicTermId == term.Id, cancellationToken);
-        var entries = await db.LedgerEntries.AsNoTracking().Where(item => item.StudentId == student.Id && item.AcademicTermId == term.Id).OrderByDescending(item => item.PostedAtUtc).Select(item => new FinanceLedgerEntryResponse(item.PublicId, item.PostedAtUtc, item.EntryType, item.Description, item.Reference, item.Amount)).ToListAsync(cancellationToken);
+        var entries = await ReadLedgerAsync(student.Id, term.Id, cancellationToken);
         var transactions = await db.PaymentTransactions.AsNoTracking()
             .Where(item => item.StudentId == student.Id && item.AcademicTermId == term.Id)
             .OrderByDescending(item => item.CreatedAtUtc)
@@ -105,15 +106,20 @@ public sealed class FinanceService(AppDbContext db, TuitionScheduleService tuiti
             ?? throw new KeyNotFoundException("The student was not found in the authorized scope.");
         var term = await db.AcademicTerms.SingleOrDefaultAsync(item => item.PublicId == request.AcademicTermPublicId && item.InstitutionId == institutionId, cancellationToken)
             ?? throw new KeyNotFoundException("The academic term was not found in the authorized scope.");
+        var method = request.PaymentMethodPublicId is Guid methodId
+            ? await paymentMethods.FindAsync(institutionId, methodId, cancellationToken)
+            : null;
         var existing = await db.LedgerEntries.SingleOrDefaultAsync(item => item.IdempotencyKey == request.IdempotencyKey.Trim(), cancellationToken);
         if (existing is not null)
         {
             if (existing.StudentId != student.Id || existing.AcademicTermId != term.Id || existing.EntryType != "Payment"
-                || existing.Amount != -request.Amount || existing.Reference != request.Reference.Trim())
+                || existing.Amount != -request.Amount || existing.Reference != request.Reference.Trim()
+                || existing.PaymentMethodId != method?.Id)
                 throw new InvalidOperationException("The request conflicts with an existing payment.");
 
             return await GetAccountAsync(user, request.StudentPublicId, request.AcademicTermPublicId, cancellationToken);
         }
+        if (method?.IsActive == false) throw new InvalidOperationException("Choose an active payment method.");
 
         var assessment = await db.Assessments.SingleOrDefaultAsync(item => item.StudentId == student.Id && item.AcademicTermId == term.Id, cancellationToken)
             ?? throw new InvalidOperationException("Generate an assessment before posting a payment.");
@@ -123,8 +129,24 @@ public sealed class FinanceService(AppDbContext db, TuitionScheduleService tuiti
         {
             throw new InvalidOperationException($"Payment exceeds the outstanding balance of {outstanding:N2}.");
         }
+        var pendingCheckout = await db.PaymentTransactions.Where(item => item.StudentId == student.Id && item.AcademicTermId == term.Id
+            && item.HostedCheckoutLiveMode != null && (item.Status == "Creating" || item.Status == "Pending"))
+            .SumAsync(item => item.Amount, cancellationToken);
+        if (request.Amount > outstanding - pendingCheckout)
+            throw new InvalidOperationException("Close the open hosted checkout before posting this amount manually.");
 
-        db.LedgerEntries.Add(new LedgerEntry { StudentId = student.Id, AcademicTermId = term.Id, Amount = -request.Amount, EntryType = "Payment", Description = "Payment received", Reference = request.Reference.Trim(), IdempotencyKey = request.IdempotencyKey.Trim() });
+        db.LedgerEntries.Add(new LedgerEntry
+        {
+            StudentId = student.Id,
+            AcademicTermId = term.Id,
+            Amount = -request.Amount,
+            EntryType = "Payment",
+            Description = "Payment received",
+            Reference = request.Reference.Trim(),
+            IdempotencyKey = request.IdempotencyKey.Trim(),
+            PaymentMethodId = method?.Id,
+            PaymentMethodName = method?.Name,
+        });
         assessment.Status = outstanding - request.Amount <= 0 ? "Paid" : "Partially paid";
         await notifications.QueueForStudentAsync(student.Id, $"payment:{request.IdempotencyKey.Trim()}", "Payment recorded",
             "A payment has been posted to your student account.", cancellationToken);
@@ -141,6 +163,10 @@ public sealed class FinanceService(AppDbContext db, TuitionScheduleService tuiti
             .SingleOrDefaultAsync(item => item.PublicId == paymentPublicId && item.EntryType == "Payment"
                 && item.Student!.Program!.InstitutionId == institutionId && item.AcademicTerm!.InstitutionId == institutionId, cancellationToken)
             ?? throw new KeyNotFoundException("The payment was not found.");
+        if (await db.PaymentTransactions.AnyAsync(item => item.IdempotencyKey == payment.IdempotencyKey
+            && item.StudentId == payment.StudentId && item.AcademicTermId == payment.AcademicTermId
+            && item.HostedCheckoutLiveMode != null, cancellationToken))
+            throw new InvalidOperationException("This payment requires a provider refund and settlement review.");
         var entryType = isRefund ? "Refund" : "Reversal";
         var amount = isRefund ? request.Amount ?? throw new InvalidOperationException("Enter a refund amount.") : -payment.Amount;
         if (!isRefund && request.Amount is not null) throw new InvalidOperationException("A reversal must reverse the full payment.");
@@ -172,6 +198,8 @@ public sealed class FinanceService(AppDbContext db, TuitionScheduleService tuiti
             Reference = payment.Reference,
             IdempotencyKey = idempotencyKey,
             CorrectsPaymentId = payment.Id,
+            PaymentMethodId = payment.PaymentMethodId,
+            PaymentMethodName = payment.PaymentMethodName,
         });
         var outstanding = assessment.TotalAmount + netLedger + amount;
         assessment.Status = outstanding <= 0 ? "Paid" : outstanding >= assessment.TotalAmount ? "Open" : "Partially paid";
@@ -182,6 +210,8 @@ public sealed class FinanceService(AppDbContext db, TuitionScheduleService tuiti
 
     public async Task<FinanceAccountDetailResponse> CreatePaymentIntentAsync(ClaimsPrincipal user, CreatePaymentIntentRequest request, CancellationToken cancellationToken)
     {
+        if (string.Equals(request.Provider.Trim(), PayMongoClient.Provider, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Use hosted checkout to start a PayMongo payment.");
         var institutionId = RequireInstitutionId(user);
         var student = await db.Students.Include(item => item.Program)
             .SingleOrDefaultAsync(item => item.PublicId == request.StudentPublicId && item.Program!.InstitutionId == institutionId, cancellationToken)
@@ -236,7 +266,8 @@ public sealed class FinanceService(AppDbContext db, TuitionScheduleService tuiti
         await using var databaseTransaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var transaction = await db.PaymentTransactions
             .Include(item => item.Student).ThenInclude(item => item!.Program)
-            .SingleOrDefaultAsync(item => item.Provider == provider.Trim() && item.ExternalPaymentId == request.ExternalPaymentId.Trim(), cancellationToken)
+            .SingleOrDefaultAsync(item => item.Provider == provider.Trim() && item.ExternalPaymentId == request.ExternalPaymentId.Trim()
+                && item.HostedCheckoutLiveMode == null, cancellationToken)
             ?? throw new KeyNotFoundException("The payment transaction was not found.");
         if (transaction.Amount != request.Amount)
         {
@@ -297,11 +328,19 @@ public sealed class FinanceService(AppDbContext db, TuitionScheduleService tuiti
         var term = await db.AcademicTerms.AsNoTracking().SingleAsync(item => item.PublicId == termPublicId && item.InstitutionId == institutionId, cancellationToken);
         var enrollment = await db.Enrollments.AsNoTracking().SingleOrDefaultAsync(item => item.StudentId == student.Id && item.AcademicTermId == term.Id && item.Status == "Confirmed", cancellationToken);
         var assessment = await db.Assessments.AsNoTracking().SingleOrDefaultAsync(item => item.StudentId == student.Id && item.AcademicTermId == term.Id, cancellationToken);
-        var entries = await db.LedgerEntries.AsNoTracking().Where(item => item.StudentId == student.Id && item.AcademicTermId == term.Id).OrderByDescending(item => item.PostedAtUtc).Select(item => new FinanceLedgerEntryResponse(item.PublicId, item.PostedAtUtc, item.EntryType, item.Description, item.Reference, item.Amount)).ToListAsync(cancellationToken);
+        var entries = await ReadLedgerAsync(student.Id, term.Id, cancellationToken);
         var transactions = await db.PaymentTransactions.AsNoTracking().Where(item => item.StudentId == student.Id && item.AcademicTermId == term.Id).OrderByDescending(item => item.CreatedAtUtc).Select(item => new FinancePaymentTransactionResponse(item.PublicId, item.Provider, item.ExternalPaymentId, item.Amount, item.Currency, item.Status, item.FailureReason, item.CreatedAtUtc, item.CompletedAtUtc)).ToListAsync(cancellationToken);
         return new(ToAssessment(assessment, student.FirstName + " " + student.LastName, student.StudentNumber, term.Label, enrollment?.TotalUnits ?? 0, entries), entries, transactions,
             assessment == null ? [] : await installments.GetAsync(assessment.Id, -entries.Sum(entry => entry.Amount), cancellationToken));
     }
+
+    private Task<List<FinanceLedgerEntryResponse>> ReadLedgerAsync(long studentId, long termId, CancellationToken cancellationToken) =>
+        db.LedgerEntries.AsNoTracking().Where(item => item.StudentId == studentId && item.AcademicTermId == termId)
+            .OrderByDescending(item => item.PostedAtUtc)
+            .Select(item => new FinanceLedgerEntryResponse(item.PublicId, item.PostedAtUtc, item.EntryType, item.Description, item.Reference,
+                item.Amount, item.PaymentMethodName, db.PaymentTransactions.Any(payment => payment.StudentId == item.StudentId
+                    && payment.AcademicTermId == item.AcademicTermId && payment.IdempotencyKey == item.IdempotencyKey && payment.HostedCheckoutLiveMode != null)))
+            .ToListAsync(cancellationToken);
 
     private static FinanceAccountResponse ToAccount(Features.Students.Entities.Student student, Features.Enrollments.Entities.Enrollment? enrollment, Assessment? assessment, decimal paid)
     {

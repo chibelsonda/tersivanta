@@ -138,12 +138,21 @@ public static class DemoSeeder
         }
         await db.SaveChangesAsync();
 
-        var applications = await db.AdmissionApplications.Where(application => application.Program!.InstitutionId == institutionId).Include(application => application.Requirements).ToListAsync();
+        var applications = await db.AdmissionApplications.Where(application => application.Program!.InstitutionId == institutionId
+            && application.AcademicTermId == null && application.Status == "For review" && !application.Requirements.Any())
+            .Include(application => application.Requirements).ToListAsync();
         foreach (var application in applications)
         {
-            foreach (var requirement in requirements.Where(requirement => application.Requirements.All(item => item.AdmissionRequirementId != requirement.Id)))
+            foreach (var requirement in requirements.Where(requirement => requirement.IsActive
+                && (requirement.ApplicantType is null || requirement.ApplicantType == application.Type)))
             {
-                application.Requirements.Add(new ApplicationRequirement { AdmissionRequirementId = requirement.Id, Status = "Pending" });
+                application.Requirements.Add(new ApplicationRequirement
+                {
+                    AdmissionRequirementId = requirement.Id,
+                    Code = requirement.Code,
+                    Name = requirement.Name,
+                    IsRequired = requirement.IsRequired,
+                });
             }
         }
         await db.SaveChangesAsync();

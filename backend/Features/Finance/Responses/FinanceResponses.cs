@@ -4,6 +4,24 @@ public sealed record FinanceTermResponse(Guid PublicId, string Label);
 
 public sealed record FinanceTotalsResponse(decimal Assessed, decimal Paid, decimal Outstanding);
 
+public sealed record DailyCollectionEntryResponse(Guid PublicId, DateTime PostedAtUtc, string StudentNumber,
+    string Term, string EntryType, string Reference, decimal Amount, string? PaymentMethod);
+
+public sealed record PaymentMethodResponse(Guid PublicId, string Name, bool IsActive);
+
+public sealed record DailyCollectionsResponse(DateOnly Date, long Total, decimal Payments, decimal Refunds, decimal Reversals,
+    decimal Net, IReadOnlyList<DailyCollectionEntryResponse> Items, string SnapshotToken, CollectionScopeResponse Scope,
+    CollectionReconciliationResponse? LatestReconciliation, bool ReconciliationNeedsReview, bool CanReconcile);
+
+public sealed record CollectionScopeOptionResponse(Guid PublicId, string Name);
+
+public sealed record CollectionScopeResponse(Guid? CampusPublicId, Guid? DepartmentPublicId, bool CampusRestricted,
+    bool DepartmentRestricted, IReadOnlyList<CollectionScopeOptionResponse> Campuses, IReadOnlyList<CollectionScopeOptionResponse> Departments);
+
+public sealed record CollectionReconciliationResponse(Guid PublicId, int Revision, string RecordedBy, DateTime RecordedAtUtc,
+    long EntryCount, decimal LedgerPayments, decimal LedgerRefunds, decimal LedgerReversals, decimal LedgerNet,
+    decimal VerifiedNet, decimal Difference, string SourceReference, string? Notes);
+
 public sealed record FinanceAccountResponse(
     Guid StudentPublicId,
     string StudentNumber,
@@ -37,7 +55,9 @@ public sealed record FinanceLedgerEntryResponse(
     string EntryType,
     string Description,
     string Reference,
-    decimal Amount);
+    decimal Amount,
+    string? PaymentMethod,
+    bool HostedProviderPayment);
 
 public sealed record FinancePaymentTransactionResponse(
     Guid PublicId,
@@ -62,4 +82,5 @@ public sealed record TuitionEstimateResponse(decimal Units, decimal Tuition, dec
 public sealed record TuitionProgramResponse(Guid PublicId, string Label);
 
 public sealed record AssessmentInstallmentResponse(int Sequence, DateOnly DueOn, decimal Amount, decimal Outstanding);
-public sealed record PaymentReceiptResponse(Guid PublicId, string Institution, string Student, string StudentNumber, string Term, string Reference, decimal Amount, DateTime PostedAt);
+public sealed record PaymentReceiptResponse(Guid PublicId, string Institution, string Student, string StudentNumber, string Term,
+    string Reference, decimal Amount, DateTime PostedAt, string? PaymentMethod);

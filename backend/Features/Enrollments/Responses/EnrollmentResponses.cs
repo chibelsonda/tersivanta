@@ -25,6 +25,8 @@ public sealed record EnrollmentOptionsResponse(
     IReadOnlyList<EnrollmentStudentOptionResponse> Students,
     IReadOnlyList<EnrollmentOfferingResponse> Offerings);
 
+public sealed record EnrollmentReviewResponse(Guid PublicId, Guid StudentPublicId, string StudentName, string StudentNumber, string Status);
+
 public sealed record EnrollmentItemResponse(Guid PublicId, Guid OfferingPublicId, string? Section, decimal Units, string? SubjectCode);
 
 public sealed record EnrollmentValidationIssue(string Code, string Message);
@@ -43,7 +45,8 @@ public sealed record EnrollmentResponse(
     string StudentNumber,
     string AcademicTerm,
     decimal TotalUnits,
-    IReadOnlyList<EnrollmentItemResponse> Items);
+    IReadOnlyList<EnrollmentItemResponse> Items,
+    bool ApprovedByCurrentUser);
 
 public sealed record EnrollmentWaitlistResponse(Guid OfferingPublicId, int Position, string Section);
 public sealed record EnrollmentAmendmentResponse(Guid PublicId, string Reason, decimal PreviousUnits, decimal CurrentUnits,

@@ -4,6 +4,11 @@ The three enrollment stages cover student selection, subject and schedule select
 and review. An institution can allow students to create and submit their own
 current-term enrollment. Registrars and administrators approve and confirm it.
 
+Authorized staff open current-term submissions and approvals from the pending
+review queue. Institutions can require a different staff member to confirm an
+enrollment after approval. Approvals made before approver tracking remain
+confirmable by authorized staff.
+
 An enrollment moves from `Draft` to `Submitted`, `Approved`, then
 `Confirmed`. The server checks student status, the term and campus,
 maximum units, duplicate subjects, prerequisites, corequisites, schedule

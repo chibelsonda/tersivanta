@@ -18,6 +18,8 @@ public sealed class Applicant : EntityBase
 
 public sealed class AdmissionApplication : EntityBase
 {
+    public static IReadOnlyList<string> ApplicantTypes { get; } = ["Freshman", "Transferee", "Returning", "Graduate"];
+
     public long ApplicantId { get; set; }
     public long? AcademicTermId { get; set; }
     public AcademicTerm? AcademicTerm { get; set; }
@@ -28,6 +30,8 @@ public sealed class AdmissionApplication : EntityBase
     public string Status { get; set; } = "For review";
     public DateTime SubmittedAtUtc { get; set; } = DateTime.UtcNow;
     public long? ConvertedStudentId { get; set; }
+    public Guid? RecommendedByPublicId { get; set; }
+    public DateTime? RecommendedAtUtc { get; set; }
     public Applicant? Applicant { get; set; }
     public AcademicProgram? Program { get; set; }
     public Campus? Campus { get; set; }
@@ -37,6 +41,12 @@ public sealed class AdmissionApplication : EntityBase
     public ICollection<AdmissionDocument> Documents { get; set; } = [];
     public ICollection<AdmissionExam> Exams { get; set; } = [];
     public ICollection<AdmissionInterview> Interviews { get; set; } = [];
+
+    public void ClearAcceptanceRecommendation()
+    {
+        RecommendedByPublicId = null;
+        RecommendedAtUtc = null;
+    }
 }
 
 public sealed class AdmissionDocument : EntityBase
@@ -83,6 +93,8 @@ public sealed class AdmissionRequirement : EntityBase
     public required string Code { get; set; }
     public required string Name { get; set; }
     public bool IsRequired { get; set; } = true;
+    public bool IsActive { get; set; } = true;
+    public string? ApplicantType { get; set; }
     public Tersivanta.Api.Features.Institution.Entities.Institution? Institution { get; set; }
 }
 
@@ -90,10 +102,27 @@ public sealed class ApplicationRequirement : EntityBase
 {
     public long AdmissionApplicationId { get; set; }
     public long AdmissionRequirementId { get; set; }
+    public required string Code { get; set; }
+    public required string Name { get; set; }
+    public bool IsRequired { get; set; }
     public string Status { get; set; } = "Pending";
     public DateTime? VerifiedAtUtc { get; set; }
+    public long? EvidenceDocumentId { get; set; }
+    public string? VerificationNote { get; set; }
     public AdmissionApplication? AdmissionApplication { get; set; }
     public AdmissionRequirement? AdmissionRequirement { get; set; }
+    public AdmissionDocument? EvidenceDocument { get; set; }
+}
+
+public sealed class AdmissionQuota : EntityBase
+{
+    public long AcademicTermId { get; set; }
+    public long CampusId { get; set; }
+    public long ProgramId { get; set; }
+    public int? SeatLimit { get; set; }
+    public AcademicTerm? AcademicTerm { get; set; }
+    public Campus? Campus { get; set; }
+    public AcademicProgram? Program { get; set; }
 }
 
 public sealed class AdmissionDecision : EntityBase
