@@ -1,4 +1,4 @@
-import type { GradeCorrection, GradingOverview } from "@/shared/api/types";
+import type { GradeCorrection, GradingOverview } from "@/services/api";
 import { request } from "@/shared/api/client";
 
 export const facultyApi = {

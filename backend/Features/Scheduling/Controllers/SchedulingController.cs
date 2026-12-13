@@ -12,6 +12,23 @@ namespace Tersivanta.Api.Features.Scheduling.Controllers;
 [ApiController, Authorize(Roles = "admin,registrar,scheduler,faculty"), Route("api/v1/scheduling")]
 public sealed class SchedulingController(SchedulingService service) : BaseApiController
 {
+    [HttpGet("options"), Authorize(Roles = "admin,registrar,scheduler")]
+    public async Task<IActionResult> Options(CancellationToken cancellationToken) => OkResponse(await service.OptionsAsync(User, cancellationToken));
+
+    [HttpPost("rooms"), Authorize(Roles = "admin,registrar,scheduler")]
+    public async Task<IActionResult> CreateRoom(CreateClassroomRequest request, IValidator<CreateClassroomRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return CreatedResponse(await service.CreateRoomAsync(User, request, cancellationToken));
+    }
+
+    [HttpPost("offerings"), Authorize(Roles = "admin,registrar,scheduler")]
+    public async Task<IActionResult> CreateOffering(CreateClassOfferingRequest request, IValidator<CreateClassOfferingRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return CreatedResponse(await service.CreateOfferingAsync(User, request, cancellationToken));
+    }
+
     [HttpGet("offerings")]
     [ProducesResponseType<ApiResponse<SchedulingOverviewResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetOfferings(CancellationToken cancellationToken) => OkResponse(await service.GetAsync(User, cancellationToken));

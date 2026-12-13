@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Tersivanta.Api.Common.Api;
 using Tersivanta.Api.Common.Exceptions;
@@ -37,7 +38,13 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
             KeyNotFoundException => (StatusCodes.Status404NotFound, "NOT_FOUND", exception.Message, null),
             UnauthorizedAccessException => (StatusCodes.Status401Unauthorized, "AUTHENTICATION_REQUIRED", "Authentication is required.", null),
             InvalidOperationException => (StatusCodes.Status409Conflict, "CONFLICT", exception.Message, null),
-            PostgresException { SqlState: "23505" } => (StatusCodes.Status409Conflict, "CONFLICT", "The requested change conflicts with existing data.", null),
+            DbUpdateConcurrencyException => (StatusCodes.Status409Conflict, "CONFLICT", "The record changed while you were working. Reload and try again.", null),
+            PostgresException { SqlState: PostgresErrorCodes.UniqueViolation }
+                or DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } }
+                => (StatusCodes.Status409Conflict, "CONFLICT", "The requested change conflicts with existing data.", null),
+            PostgresException { SqlState: PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected }
+                or DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected } }
+                => (StatusCodes.Status409Conflict, "CONFLICT", "A concurrent transaction changed the data. Reload and try again.", null),
             _ => (StatusCodes.Status500InternalServerError, "INTERNAL_ERROR", "An unexpected error occurred.", null),
         };
     }

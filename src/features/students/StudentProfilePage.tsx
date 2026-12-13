@@ -1,3 +1,5 @@
+import AcademicHistoryPanel from "@/features/students/AcademicHistoryPanel";
+import { getAuthenticatedUser } from "@/shared/api/client";
 import {
   ArrowLeft,
   BookOpen,
@@ -22,6 +24,9 @@ export default function StudentProfilePage() {
     enabled: Boolean(publicId),
   });
   const student = query.data;
+  const canManage = ["admin", "registrar"].includes(
+    getAuthenticatedUser()?.role ?? "",
+  );
   return (
     <>
       <PageHeading
@@ -117,6 +122,9 @@ export default function StudentProfilePage() {
                 empty="No enrollment history is available for this student."
                 emptyIcon={<BookOpen size={20} />}
               />
+              {canManage && (
+                <AcademicHistoryPanel studentId={student.publicId} />
+              )}
             </div>
             <aside className="panel student-profile-aside">
               <div className="panel-heading">

@@ -16,3 +16,7 @@ public sealed record ReportsOverviewResponse(
     IReadOnlyList<ReportStatusResponse> AdmissionsByStatus,
     int PublishedGrades,
     int TotalGrades);
+
+public sealed record ReportDatasetResponse(IReadOnlyList<string> Columns, IReadOnlyList<string[]> Rows, int Total);
+public sealed record ReportFilterOption(Guid PublicId, string Label);
+public sealed record ReportFilterOptions(IReadOnlyList<ReportFilterOption> Campuses, IReadOnlyList<ReportFilterOption> Departments, IReadOnlyList<ReportFilterOption> Programs);

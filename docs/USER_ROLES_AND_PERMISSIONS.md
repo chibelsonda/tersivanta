@@ -1,5 +1,16 @@
 # Roles and permissions
 
-The permission model follows Class Pilot's role-plus-scope approach. Initial roles are Super Administrator, Institution Administrator, Campus Administrator, Registrar, Admission Officer, Dean, Department Head, Program Coordinator, Adviser, Faculty Member, Scheduler, Accounting Personnel, Cashier, Scholarship Officer, Student Services Officer, Student and Applicant.
+The API supports institution administrators, registrars, admission officers,
+faculty, schedulers, accounting staff, scholarship officers, student services
+officers, students, and applicants.
 
-Backend policies combine operation permission with institution/campus/department scope. Frontend route guards and hidden actions are usability only. Operational controllers enforce role allowlists, while feature services enforce institution scope and workflow rules; production credentials and institution-specific campus/department policies must be configured before deployment.
+Administrators can assign a campus, a department, and a clearance office to
+an account. Staff operations use the institution and any assigned campus or
+department. Student and applicant portals resolve ownership from the signed-in
+account. Faculty grade operations also require the user to be assigned to the
+class, and student services officers need an office assignment to clear its
+requirements.
+
+Workspace links use frontend visibility rules. API controllers and services
+enforce access independently. Configurable custom permission definitions and
+approval policies remain open.

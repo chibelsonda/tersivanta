@@ -1,10 +1,14 @@
+import { Link } from "react-router-dom";
+import InstallmentPlan from "@/features/finance/InstallmentPlan";
+import TuitionSchedules from "@/features/finance/TuitionSchedules";
+import { getAuthenticatedUser } from "@/shared/api/client";
 import { useState } from "react";
 import { Banknote, Check, FileText, WalletCards } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { FinanceAccount } from "@/shared/api/types";
+import type { FinanceAccount } from "@/services/api";
 import { financeApi } from "@/features/finance/financeApi";
 import { ErrorBanner, LoadingBlock } from "@/shared/components/AsyncState";
-import { Button, Input } from "@/shared/components/FormControls";
+import { Button, Input, Select } from "@/shared/components/FormControls";
 import { PageHeading } from "@/shared/components/PageHeading";
 import { date, money } from "@/shared/utils/format";
 
@@ -15,8 +19,15 @@ export default function FinancePage() {
     queryFn: financeApi.financeOverview,
   });
   const [selectedId, setSelectedId] = useState("");
-  const [tuition, setTuition] = useState("1500");
-  const [misc, setMisc] = useState("2500");
+  const role = getAuthenticatedUser()?.role;
+  const canManage = role === "admin" || role === "accounting";
+  const [correction, setCorrection] = useState<{
+    payment: string;
+    action: "refund" | "reverse";
+    reason: string;
+    amount: string;
+    key: string;
+  }>();
   const [amount, setAmount] = useState("");
   const [reference, setReference] = useState("");
   const [provider, setProvider] = useState("demo-gateway");
@@ -37,6 +48,7 @@ export default function FinancePage() {
     setSelectedId(account.studentPublicId);
     setAmount(account.outstanding > 0 ? account.outstanding.toFixed(2) : "");
     setReference("");
+    setCorrection(undefined);
     setExternalPaymentId("");
     setError("");
     setSuccess("");
@@ -77,6 +89,9 @@ export default function FinancePage() {
           )
         }
       />
+      {canManage && query.data?.term && (
+        <TuitionSchedules term={query.data.term.publicId} />
+      )}
       {query.isError ? (
         <ErrorBanner
           title="Finance data is unavailable."
@@ -202,26 +217,9 @@ export default function FinancePage() {
                     </div>
                     <div className="finance-section">
                       <p className="eyebrow">GENERATE ASSESSMENT</p>
-                      <label className="form-label compact-label">
-                        Tuition per unit
-                        <Input
-                          value={tuition}
-                          type="number"
-                          min="0.01"
-                          step="0.01"
-                          onChange={(event) => setTuition(event.target.value)}
-                        />
-                      </label>
-                      <label className="form-label compact-label">
-                        Miscellaneous fee
-                        <Input
-                          value={misc}
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          onChange={(event) => setMisc(event.target.value)}
-                        />
-                      </label>
+                      <p className="text-sm">
+                        Uses the saved program or term tuition schedule.
+                      </p>
                       <Button
                         className="button secondary full"
                         disabled={busy || selected.totalUnits === 0}
@@ -230,8 +228,6 @@ export default function FinancePage() {
                             await financeApi.generateAssessment({
                               studentPublicId: selected.studentPublicId,
                               academicTermPublicId: query.data!.term!.publicId,
-                              tuitionPerUnit: Number(tuition),
-                              miscellaneousFee: Number(misc),
                             });
                             setSuccess(
                               "Assessment generated from confirmed enrollment units.",
@@ -333,6 +329,14 @@ export default function FinancePage() {
                         <WalletCards size={15} /> Create payment intent
                       </Button>
                     </div>
+                    {detail.data?.assessment && (
+                      <InstallmentPlan
+                        key={detail.data.assessment.publicId}
+                        assessmentId={detail.data.assessment.publicId}
+                        canManage={canManage}
+                        installments={detail.data.installments}
+                      />
+                    )}
                     {detail.data?.ledgerEntries.length ? (
                       <div className="finance-ledger">
                         <p className="eyebrow">RECENT LEDGER</p>
@@ -352,10 +356,125 @@ export default function FinancePage() {
                             >
                               {money(Math.abs(entry.amount))}
                             </b>
+                            {entry.entryType === "Payment" && (
+                              <Link
+                                className="button secondary compact"
+                                to={`/app/payment-receipts/${entry.publicId}`}
+                              >
+                                Receipt
+                              </Link>
+                            )}
+                            {canManage && entry.entryType === "Payment" && (
+                              <Button
+                                className="button secondary compact"
+                                onClick={() =>
+                                  setCorrection({
+                                    payment: entry.publicId,
+                                    action: "refund",
+                                    reason: "",
+                                    amount: "",
+                                    key: crypto.randomUUID(),
+                                  })
+                                }
+                              >
+                                Correct payment
+                              </Button>
+                            )}
                           </div>
                         ))}
                       </div>
                     ) : null}
+                    {correction && (
+                      <form
+                        className="finance-section"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          void run(async () => {
+                            await financeApi.correctPayment(
+                              correction.payment,
+                              correction.action,
+                              {
+                                amount:
+                                  correction.action === "refund"
+                                    ? Number(correction.amount)
+                                    : undefined,
+                                reason: correction.reason,
+                                idempotencyKey: correction.key,
+                              },
+                            );
+                            setCorrection(undefined);
+                            setSuccess("Payment correction posted.");
+                          });
+                        }}
+                      >
+                        <p className="eyebrow">PAYMENT CORRECTION</p>
+                        <label className="form-label compact-label">
+                          Action
+                          <Select
+                            value={correction.action}
+                            onChange={(event) =>
+                              setCorrection({
+                                ...correction,
+                                action:
+                                  event.target.value === "reverse"
+                                    ? "reverse"
+                                    : "refund",
+                              })
+                            }
+                          >
+                            <option value="refund">Record a refund</option>
+                            <option value="reverse">Reverse payment</option>
+                          </Select>
+                        </label>
+                        {correction.action === "refund" && (
+                          <label className="form-label compact-label">
+                            Refund amount
+                            <Input
+                              type="number"
+                              min="0.01"
+                              step="0.01"
+                              required
+                              value={correction.amount}
+                              onChange={(event) =>
+                                setCorrection({
+                                  ...correction,
+                                  amount: event.target.value,
+                                })
+                              }
+                            />
+                          </label>
+                        )}
+                        <label className="form-label compact-label">
+                          Reason
+                          <Input
+                            required
+                            maxLength={400}
+                            value={correction.reason}
+                            onChange={(event) =>
+                              setCorrection({
+                                ...correction,
+                                reason: event.target.value,
+                              })
+                            }
+                          />
+                        </label>
+                        <Button
+                          className="button secondary"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setCorrection(undefined)}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          className="button primary"
+                          type="submit"
+                          disabled={busy}
+                        >
+                          Post correction
+                        </Button>
+                      </form>
+                    )}
                     {detail.data?.paymentTransactions.length ? (
                       <div className="finance-ledger">
                         <p className="eyebrow">INTEGRATED PAYMENTS</p>

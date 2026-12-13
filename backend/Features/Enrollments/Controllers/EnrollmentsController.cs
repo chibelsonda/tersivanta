@@ -9,7 +9,7 @@ using Tersivanta.Api.Features.Enrollments.Services;
 
 namespace Tersivanta.Api.Features.Enrollments.Controllers;
 
-[ApiController, Authorize(Roles = "admin,registrar"), Route("api/v1/enrollments")]
+[ApiController, Authorize(Roles = "admin,registrar,student"), Route("api/v1/enrollments")]
 public sealed class EnrollmentsController(EnrollmentService service) : BaseApiController
 {
     [HttpGet("options")]
@@ -32,9 +32,16 @@ public sealed class EnrollmentsController(EnrollmentService service) : BaseApiCo
         return result is null ? NotFoundResponse<object>("Enrollment not found.") : OkResponse(result);
     }
 
-    [HttpPost("{publicId:guid}/confirm")]
+    [HttpPost("{publicId:guid}/confirm"), Authorize(Roles = "admin,registrar")]
     [ProducesResponseType<ApiResponse<EnrollmentResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Confirm(Guid publicId, CancellationToken cancellationToken) => OkResponse(await service.ConfirmAsync(User, publicId, cancellationToken), "Enrollment confirmed.");
+
+    [HttpPost("{publicId:guid}/assessment-preview")]
+    public async Task<IActionResult> PreviewAssessment(Guid publicId, QuoteEnrollmentRequest request, IValidator<QuoteEnrollmentRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return OkResponse(await service.PreviewAssessmentAsync(User, publicId, request, cancellationToken));
+    }
 
     [HttpPost("{publicId:guid}/validate")]
     [ProducesResponseType<ApiResponse<EnrollmentValidationResponse>>(StatusCodes.Status200OK)]
@@ -48,6 +55,33 @@ public sealed class EnrollmentsController(EnrollmentService service) : BaseApiCo
     [Authorize(Roles = "registrar,admin")]
     [ProducesResponseType<ApiResponse<EnrollmentResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Approve(Guid publicId, CancellationToken cancellationToken) => OkResponse(await service.ApproveAsync(User, publicId, cancellationToken), "Enrollment approved.");
+
+    [HttpGet("{publicId:guid}/waitlist")]
+    public async Task<IActionResult> Waitlist(Guid publicId, CancellationToken cancellationToken) =>
+        OkResponse(await service.WaitlistAsync(User, publicId, cancellationToken));
+
+    [HttpPut("{publicId:guid}/waitlist/{offeringPublicId:guid}")]
+    public async Task<IActionResult> JoinWaitlist(Guid publicId, Guid offeringPublicId, CancellationToken cancellationToken) =>
+        OkResponse(await service.SetWaitlistAsync(User, publicId, offeringPublicId, true, cancellationToken));
+
+    [HttpDelete("{publicId:guid}/waitlist/{offeringPublicId:guid}")]
+    public async Task<IActionResult> LeaveWaitlist(Guid publicId, Guid offeringPublicId, CancellationToken cancellationToken) =>
+        OkResponse(await service.SetWaitlistAsync(User, publicId, offeringPublicId, false, cancellationToken));
+
+    [HttpGet("{publicId:guid}/amendments")]
+    public async Task<IActionResult> Amendments(Guid publicId, CancellationToken cancellationToken) =>
+        OkResponse(await service.AmendmentsAsync(User, publicId, cancellationToken));
+
+    [HttpPost("{publicId:guid}/amendments"), Authorize(Roles = "admin,registrar")]
+    public async Task<IActionResult> Amend(Guid publicId, AmendEnrollmentRequest request, IValidator<AmendEnrollmentRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return OkResponse(await service.AmendAsync(User, publicId, request, cancellationToken));
+    }
+
+    [HttpPost("{publicId:guid}/cancel"), Authorize(Roles = "admin,registrar")]
+    public async Task<IActionResult> Cancel(Guid publicId, CancellationToken cancellationToken) =>
+        OkResponse(await service.CancelAsync(User, publicId, cancellationToken), "Enrollment cancelled.");
 
     [HttpPost("{publicId:guid}/items")]
     [ProducesResponseType<ApiResponse<EnrollmentResponse>>(StatusCodes.Status200OK)]

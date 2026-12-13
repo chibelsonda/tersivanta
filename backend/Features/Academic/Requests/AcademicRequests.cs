@@ -8,7 +8,8 @@ public sealed record AddCurriculumCourseRequest(
     string YearLevel,
     int Semester,
     bool IsRequired = true,
-    int Sequence = 0);
+    int Sequence = 0,
+    Guid? CurriculumVersionPublicId = null);
 
 public sealed class AddCurriculumCourseRequestValidator : AbstractValidator<AddCurriculumCourseRequest>
 {
@@ -22,7 +23,7 @@ public sealed class AddCurriculumCourseRequestValidator : AbstractValidator<AddC
     }
 }
 
-public sealed record AddSubjectPrerequisiteRequest(Guid SubjectPublicId, Guid PrerequisiteSubjectPublicId);
+public sealed record AddSubjectPrerequisiteRequest(Guid SubjectPublicId, Guid PrerequisiteSubjectPublicId, bool IsCorequisite = false);
 
 public sealed class AddSubjectPrerequisiteRequestValidator : AbstractValidator<AddSubjectPrerequisiteRequest>
 {
@@ -33,5 +34,16 @@ public sealed class AddSubjectPrerequisiteRequestValidator : AbstractValidator<A
         RuleFor(request => request)
             .Must(request => request.SubjectPublicId != request.PrerequisiteSubjectPublicId)
             .WithMessage("A subject cannot be its own prerequisite.");
+    }
+}
+
+public sealed record CreateCurriculumVersionRequest(Guid ProgramPublicId, string Label, Guid? CopyFromPublicId);
+
+public sealed class CreateCurriculumVersionRequestValidator : AbstractValidator<CreateCurriculumVersionRequest>
+{
+    public CreateCurriculumVersionRequestValidator()
+    {
+        RuleFor(request => request.ProgramPublicId).NotEmpty();
+        RuleFor(request => request.Label).NotEmpty().MaximumLength(80);
     }
 }

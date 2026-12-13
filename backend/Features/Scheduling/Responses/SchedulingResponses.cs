@@ -19,3 +19,7 @@ public sealed record ScheduledOfferingResponse(
 public sealed record SchedulingOverviewResponse(
     SchedulingTermResponse? Term,
     IReadOnlyList<ScheduledOfferingResponse> Offerings);
+
+public sealed record ClassroomResponse(Guid PublicId, Guid CampusPublicId, string Code, int Capacity, bool IsLaboratory);
+public sealed record SchedulingOption(Guid PublicId, string Label);
+public sealed record SchedulingOptions(IReadOnlyList<SchedulingOption> Campuses, IReadOnlyList<SchedulingOption> Subjects, IReadOnlyList<ClassroomResponse> Rooms);

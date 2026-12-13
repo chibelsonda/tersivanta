@@ -1,65 +1,85 @@
-import {
-  ArrowUpRight,
-  CalendarDays,
-  ChevronDown,
-  CircleAlert,
-  Clock3,
-  MoreHorizontal,
-  Plus,
-  RefreshCw,
-} from "lucide-react";
+import { useState } from "react";
+import { Clock3 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { dashboardApi } from "@/features/dashboard/dashboardApi";
-import { getAuthenticatedUser } from "@/shared/api/client";
 import { ErrorBanner, LoadingBlock } from "@/shared/components/AsyncState";
-import { Button } from "@/shared/components/FormControls";
+import { Select } from "@/shared/components/FormControls";
 import { PageHeading } from "@/shared/components/PageHeading";
+import { money } from "@/shared/utils/format";
 
 export default function DashboardPage() {
+  const [campus, setCampus] = useState("");
+  const [term, setTerm] = useState("");
   const query = useQuery({
-    queryKey: ["dashboard"],
-    queryFn: dashboardApi.dashboard,
+    queryKey: ["dashboard", campus, term],
+    queryFn: ({ signal }) => dashboardApi.dashboard(campus, term, signal),
+    placeholderData: keepPreviousData,
   });
   const dashboard = query.data;
-  const user = getAuthenticatedUser();
-  const firstName = user?.displayName.split(" ")[0] ?? "there";
   const maxTrend = Math.max(
-    ...(dashboard?.enrollmentTrend.map((item) => item.value) ?? [1]),
+    1,
+    ...(dashboard?.enrollmentTrend.map((item) => item.value) ?? []),
   );
+
   return (
     <>
       <PageHeading
-        eyebrow="ADMINISTRATIVE OVERVIEW"
-        title={`Good morning, ${firstName}.`}
-        description="Here’s what’s happening across your institution today."
+        eyebrow="OVERVIEW"
+        title="Institution dashboard"
+        description={
+          dashboard?.institutionName ?? "Institutional metrics and work queues"
+        }
         actions={
-          <>
-            <Button className="button secondary">
-              <CalendarDays size={16} /> AY 2026–2027 <ChevronDown size={14} />
-            </Button>
-            <Button className="button primary">
-              <Plus size={16} /> Quick action
-            </Button>
-          </>
+          dashboard && (
+            <div className="flex flex-wrap gap-2">
+              <Select
+                aria-label="Campus"
+                className="button secondary"
+                value={campus}
+                onChange={(event) => setCampus(event.target.value)}
+              >
+                <option value="">All campuses</option>
+                {dashboard.campuses.map((item) => (
+                  <option key={item.publicId} value={item.publicId}>
+                    {item.label}
+                  </option>
+                ))}
+              </Select>
+              <Select
+                aria-label="Academic term"
+                className="button secondary"
+                value={term || dashboard.selectedTermPublicId || ""}
+                onChange={(event) => setTerm(event.target.value)}
+              >
+                {!dashboard.terms.length && (
+                  <option value="">No academic term</option>
+                )}
+                {dashboard.terms.map((item) => (
+                  <option key={item.publicId} value={item.publicId}>
+                    {item.label}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )
         }
       />
       {query.isError && (
         <ErrorBanner
           title="Dashboard data is unavailable."
-          message="Connect the Tersivanta API to load scoped institutional metrics."
+          message={query.error.message}
           onRetry={() => query.refetch()}
         />
       )}
-      {dashboard ? (
+      {query.isPending && <LoadingBlock />}
+      {dashboard && (
         <>
-          <div className="context-line">
-            <span className="live-dot" />
-            {dashboard.institutionName} · {dashboard.campusName} ·{" "}
-            {dashboard.academicTerm}{" "}
-            <span className="context-muted">Data updated just now</span>
-          </div>
-          <section className="metric-grid" aria-label="Institutional metrics">
+          <section
+            className="metric-grid"
+            aria-label="Institutional metrics"
+            aria-busy={query.isFetching}
+          >
             {dashboard.metrics.map((metric) => (
               <article
                 key={metric.key}
@@ -67,99 +87,73 @@ export default function DashboardPage() {
               >
                 <div className="metric-top">
                   <span>{metric.label}</span>
-                  <MoreHorizontal size={17} />
                 </div>
-                <strong>{metric.value.toLocaleString()}</strong>
-                <small className="metric-trend">
-                  <ArrowUpRight size={14} /> {metric.trend}{" "}
-                  <span>vs last term</span>
-                </small>
+                <strong>
+                  {metric.currency === "PHP"
+                    ? money(metric.value)
+                    : metric.value.toLocaleString()}
+                </strong>
+                {metric.trend && <small>{metric.trend}</small>}
               </article>
             ))}
           </section>
           <div className="dashboard-grid">
-            <section className="panel chart-panel">
-              <div className="panel-heading">
-                <div>
-                  <p className="eyebrow">ENROLLMENT</p>
-                  <h2>Enrollment trend</h2>
-                </div>
-                <Button className="quiet-button">
-                  Last 6 terms <ChevronDown size={14} />
-                </Button>
-              </div>
-              <div className="chart">
-                <div className="chart-y">
-                  <span>4k</span>
-                  <span>3k</span>
-                  <span>2k</span>
-                  <span>1k</span>
-                  <span>0</span>
-                </div>
-                <div className="chart-plot">
-                  {[0, 1, 2, 3, 4].map((line) => (
-                    <div
-                      key={line}
-                      className="chart-gridline"
-                      style={{ top: `${line * 25}%` }}
-                    />
-                  ))}
-                  <div className="bar-row">
-                    {dashboard.enrollmentTrend.map((item) => (
-                      <div key={item.label} className="bar-group">
-                        <div className="bar-value">
-                          {item.value.toLocaleString()}
-                        </div>
-                        <div
-                          className="bar"
-                          style={{
-                            height: `${Math.max(8, (item.value / maxTrend) * 88)}%`,
-                          }}
-                        />
-                        <small>{item.label}</small>
+            {dashboard.enrollmentTrend.length > 0 && (
+              <section className="panel chart-panel">
+                <h2 className="mb-4 text-base font-semibold">
+                  Confirmed enrollment by term
+                </h2>
+                <ul className="space-y-3">
+                  {dashboard.enrollmentTrend.map((item) => (
+                    <li key={item.label} className="grid gap-1">
+                      <div className="flex justify-between gap-3 text-sm">
+                        <span>{item.label}</span>
+                        <strong>{item.value.toLocaleString()}</strong>
                       </div>
-                    ))}
-                  </div>
+                      <div
+                        className="h-2 rounded bg-slate-100 dark:bg-slate-800"
+                        aria-hidden="true"
+                      >
+                        <div
+                          className="h-2 rounded bg-indigo-600 dark:bg-indigo-400"
+                          style={{ width: `${(item.value / maxTrend) * 100}%` }}
+                        />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {dashboard.workQueue.length > 0 && (
+              <section className="panel queue-panel">
+                <h2 className="mb-4 text-base font-semibold">Work queue</h2>
+                <div className="queue-list">
+                  {dashboard.workQueue.map((item) => (
+                    <Link
+                      key={item.route}
+                      to={item.route}
+                      className="queue-item"
+                    >
+                      <span className="queue-icon">
+                        <Clock3 size={18} />
+                      </span>
+                      <span>
+                        <strong>{item.label}</strong>
+                        <small>{item.detail}</small>
+                      </span>
+                      <b>{item.count}</b>
+                    </Link>
+                  ))}
                 </div>
-              </div>
-            </section>
-            <section className="panel queue-panel">
-              <div className="panel-heading">
-                <div>
-                  <p className="eyebrow">ACTION REQUIRED</p>
-                  <h2>Work queue</h2>
-                </div>
-                <Button className="quiet-button">
-                  View all <ArrowUpRight size={14} />
-                </Button>
-              </div>
-              <div className="queue-list">
-                {dashboard.workQueue.map((item) => (
-                  <Link key={item.route} to={item.route} className="queue-item">
-                    <span className="queue-icon">
-                      <Clock3 size={16} />
-                    </span>
-                    <span>
-                      <strong>{item.label}</strong>
-                      <small>{item.detail}</small>
-                    </span>
-                    <b>{item.count}</b>
-                  </Link>
-                ))}
-              </div>
-            </section>
+              </section>
+            )}
           </div>
+          {dashboard.metrics.length === 0 && (
+            <p className="empty-state">
+              No institutional metrics are available for your role.
+            </p>
+          )}
         </>
-      ) : query.isLoading ? (
-        <LoadingBlock />
-      ) : (
-        <div className="empty-state">
-          <CircleAlert size={30} />
-          <h3>No dashboard data</h3>
-          <Button className="button secondary" onClick={() => query.refetch()}>
-            <RefreshCw size={15} /> Retry
-          </Button>
-        </div>
       )}
     </>
   );

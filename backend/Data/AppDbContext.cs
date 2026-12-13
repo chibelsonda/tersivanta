@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
+using Tersivanta.Api.Common.Security;
 using Tersivanta.Api.Features.Academic.Entities;
 using Tersivanta.Api.Features.Admissions.Entities;
 using Tersivanta.Api.Features.Enrollments.Entities;
@@ -12,19 +14,32 @@ using Tersivanta.Api.Features.Registrar.Entities;
 using Tersivanta.Api.Features.Graduation.Entities;
 using Tersivanta.Api.Features.Services.Entities;
 using Tersivanta.Api.Features.Administration.Entities;
+using Tersivanta.Api.Features.Notifications.Entities;
+using Tersivanta.Api.Features.Imports.Entities;
 
 namespace Tersivanta.Api.Data;
 
-public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IHttpContextAccessor? request = null) : DbContext(options)
 {
     public DbSet<Institution> Institutions => Set<Institution>();
+    private long? CampusScope => GetScope(InstitutionAccess.CampusClaim);
+    private long? DepartmentScope => GetScope(InstitutionAccess.DepartmentClaim);
+    private string? ClearanceOfficeScope => request?.HttpContext?.User.FindFirstValue(InstitutionAccess.ClearanceOfficeClaim);
+
+    private long? GetScope(string claim) => long.TryParse(request?.HttpContext?.User.FindFirstValue(claim), out var id) ? id : null;
+
     public DbSet<Campus> Campuses => Set<Campus>();
+    public DbSet<College> Colleges => Set<College>();
+    public DbSet<Department> Departments => Set<Department>();
     public DbSet<AcademicTerm> AcademicTerms => Set<AcademicTerm>();
     public DbSet<AcademicProgram> Programs => Set<AcademicProgram>();
     public DbSet<Subject> Subjects => Set<Subject>();
     public DbSet<SubjectPrerequisite> SubjectPrerequisites => Set<SubjectPrerequisite>();
     public DbSet<CurriculumCourse> CurriculumCourses => Set<CurriculumCourse>();
+    public DbSet<CurriculumVersion> CurriculumVersions => Set<CurriculumVersion>();
     public DbSet<Student> Students => Set<Student>();
+    public DbSet<StudentMovement> StudentMovements => Set<StudentMovement>();
+    public DbSet<StudentSubjectCredit> StudentSubjectCredits => Set<StudentSubjectCredit>();
     public DbSet<Applicant> Applicants => Set<Applicant>();
     public DbSet<AdmissionApplication> AdmissionApplications => Set<AdmissionApplication>();
     public DbSet<AdmissionRequirement> AdmissionRequirements => Set<AdmissionRequirement>();
@@ -34,15 +49,21 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<AdmissionExam> AdmissionExams => Set<AdmissionExam>();
     public DbSet<AdmissionInterview> AdmissionInterviews => Set<AdmissionInterview>();
     public DbSet<ClassOffering> ClassOfferings => Set<ClassOffering>();
+    public DbSet<Classroom> Classrooms => Set<Classroom>();
     public DbSet<Enrollment> Enrollments => Set<Enrollment>();
     public DbSet<EnrollmentItem> EnrollmentItems => Set<EnrollmentItem>();
+    public DbSet<EnrollmentWaitlistEntry> EnrollmentWaitlist => Set<EnrollmentWaitlistEntry>();
+    public DbSet<EnrollmentAmendment> EnrollmentAmendments => Set<EnrollmentAmendment>();
     public DbSet<Assessment> Assessments => Set<Assessment>();
+    public DbSet<AssessmentInstallment> AssessmentInstallments => Set<AssessmentInstallment>();
+    public DbSet<TuitionFeeSchedule> TuitionFeeSchedules => Set<TuitionFeeSchedule>();
     public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<User> Users => Set<User>();
     public DbSet<RefreshSession> RefreshSessions => Set<RefreshSession>();
     public DbSet<IdentityToken> IdentityTokens => Set<IdentityToken>();
     public DbSet<ScholarshipProgram> ScholarshipPrograms => Set<ScholarshipProgram>();
+    public DbSet<ScholarshipPolicyVersion> ScholarshipPolicies => Set<ScholarshipPolicyVersion>();
     public DbSet<ScholarshipApplication> ScholarshipApplications => Set<ScholarshipApplication>();
     public DbSet<ScholarshipAward> ScholarshipAwards => Set<ScholarshipAward>();
     public DbSet<ScholarshipAllocation> ScholarshipAllocations => Set<ScholarshipAllocation>();
@@ -58,19 +79,141 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<Clearance> Clearances => Set<Clearance>();
     public DbSet<ServiceAnnouncement> ServiceAnnouncements => Set<ServiceAnnouncement>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+    public DbSet<WorkflowNotification> WorkflowNotifications => Set<WorkflowNotification>();
+    public DbSet<ImportRun> ImportRuns => Set<ImportRun>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<College>().HasIndex(item => new { item.InstitutionId, item.Code }).IsUnique();
+        modelBuilder.Entity<Department>().HasIndex(item => new { item.InstitutionId, item.Code }).IsUnique();
+        modelBuilder.Entity<College>().HasOne(item => item.Institution).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<College>().HasOne(item => item.Campus).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<Department>().HasOne(item => item.Institution).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<Department>().HasOne(item => item.College).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<AcademicProgram>().HasOne(item => item.Department).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<User>().HasOne(item => item.Campus).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<User>().HasOne(item => item.Department).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ClassOffering>().HasOne(item => item.Campus).WithMany().OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Campus>().HasQueryFilter(item => CampusScope == null || item.Id == CampusScope);
+        modelBuilder.Entity<College>().HasQueryFilter(item => CampusScope == null || item.CampusId == CampusScope);
+        modelBuilder.Entity<Department>().HasQueryFilter(item => (CampusScope == null || item.College!.CampusId == CampusScope)
+            && (DepartmentScope == null || item.Id == DepartmentScope));
+        modelBuilder.Entity<AcademicProgram>().HasQueryFilter(item => DepartmentScope == null || item.DepartmentId == DepartmentScope);
+        modelBuilder.Entity<Student>().HasQueryFilter(item => (CampusScope == null || item.CampusId == CampusScope)
+            && (DepartmentScope == null || item.Program!.DepartmentId == DepartmentScope));
+        modelBuilder.Entity<AdmissionApplication>().HasQueryFilter(item => (CampusScope == null || item.CampusId == CampusScope)
+            && (DepartmentScope == null || item.Program!.DepartmentId == DepartmentScope));
+        modelBuilder.Entity<Classroom>().HasQueryFilter(item => CampusScope == null || item.CampusId == CampusScope);
+        modelBuilder.Entity<Classroom>().HasIndex(item => new { item.CampusId, item.Code }).IsUnique();
+        modelBuilder.Entity<Classroom>().HasOne(item => item.Campus).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ClassOffering>().HasOne(item => item.Classroom).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ClassOffering>().HasQueryFilter(item => (CampusScope == null || item.CampusId == CampusScope)
+            && (DepartmentScope == null || item.Subject!.CurriculumCourses.Any(course => course.Program!.DepartmentId == DepartmentScope)));
+        modelBuilder.Entity<Enrollment>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || Students.Any(student => student.Id == item.StudentId));
+        modelBuilder.Entity<EnrollmentItem>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || Enrollments.Any(enrollment => enrollment.Id == item.EnrollmentId));
+        modelBuilder.Entity<FacultyAssignment>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || ClassOfferings.Any(offering => offering.Id == item.ClassOfferingId));
+        modelBuilder.Entity<EnrollmentWaitlistEntry>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || Enrollments.Any(enrollment => enrollment.Id == item.EnrollmentId));
+        modelBuilder.Entity<EnrollmentAmendment>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || Enrollments.Any(enrollment => enrollment.Id == item.EnrollmentId));
+        modelBuilder.Entity<EnrollmentWaitlistEntry>().HasIndex(item => new { item.EnrollmentId, item.ClassOfferingId }).IsUnique();
+        modelBuilder.Entity<EnrollmentWaitlistEntry>().HasIndex(item => new { item.ClassOfferingId, item.Id });
+        modelBuilder.Entity<EnrollmentWaitlistEntry>().HasOne(item => item.Enrollment).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<EnrollmentWaitlistEntry>().HasOne(item => item.ClassOffering).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<EnrollmentAmendment>().HasOne(item => item.Enrollment).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<EnrollmentAmendment>().Property(item => item.PreviousAssessment).HasPrecision(14, 2);
+        modelBuilder.Entity<EnrollmentAmendment>().Property(item => item.CurrentAssessment).HasPrecision(14, 2);
+        modelBuilder.Entity<GradeRecord>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || (Students.Any(student => student.Id == item.StudentId) && ClassOfferings.Any(offering => offering.Id == item.ClassOfferingId)));
+        modelBuilder.Entity<GradeCorrection>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || GradeRecords.Any(record => record.Id == item.GradeRecordId));
+        modelBuilder.Entity<Clearance>().HasQueryFilter(item => (ClearanceOfficeScope == null || item.Office == ClearanceOfficeScope)
+            && ((CampusScope == null && DepartmentScope == null) || Students.Any(student => student.Id == item.StudentId)));
+        modelBuilder.Entity<Assessment>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || Students.Any(student => student.Id == item.StudentId));
+        modelBuilder.Entity<LedgerEntry>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || Students.Any(student => student.Id == item.StudentId));
+        modelBuilder.Entity<PaymentTransaction>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || Students.Any(student => student.Id == item.StudentId));
+        modelBuilder.Entity<ScholarshipApplication>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || Students.Any(student => student.Id == item.StudentId));
+        modelBuilder.Entity<ScholarshipAward>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || Students.Any(student => student.Id == item.StudentId));
+        modelBuilder.Entity<ScholarshipAllocation>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || Students.Any(student => student.Id == item.StudentId));
+        modelBuilder.Entity<DocumentRequest>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || Students.Any(student => student.Id == item.StudentId));
+        modelBuilder.Entity<NstpRecord>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || Students.Any(student => student.Id == item.StudentId));
+        modelBuilder.Entity<GraduationEvaluation>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || Students.Any(student => student.Id == item.StudentId));
+        modelBuilder.Entity<GraduationApproval>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || Students.Any(student => student.Id == item.StudentId));
+        modelBuilder.Entity<ServiceRequest>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || Students.Any(student => student.Id == item.StudentId));
+        modelBuilder.Entity<ServiceAnnouncement>().HasQueryFilter(item => CampusScope == null && DepartmentScope == null);
+
+        modelBuilder.Entity<TuitionFeeSchedule>().HasQueryFilter(item => DepartmentScope == null || item.ProgramId == null || item.Program!.DepartmentId == DepartmentScope);
+        modelBuilder.Entity<CurriculumCourse>().HasQueryFilter(item => DepartmentScope == null || item.Program!.DepartmentId == DepartmentScope);
+        modelBuilder.Entity<AdmissionDecision>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || AdmissionApplications.Any(application => application.Id == item.AdmissionApplicationId));
+        modelBuilder.Entity<AdmissionDocument>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || AdmissionApplications.Any(application => application.Id == item.AdmissionApplicationId));
+        modelBuilder.Entity<AdmissionExam>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || AdmissionApplications.Any(application => application.Id == item.AdmissionApplicationId));
+        modelBuilder.Entity<AdmissionInterview>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || AdmissionApplications.Any(application => application.Id == item.AdmissionApplicationId));
+        modelBuilder.Entity<ApplicationRequirement>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || AdmissionApplications.Any(application => application.Id == item.AdmissionApplicationId));
+
+        modelBuilder.Entity<Institution>().Property(item => item.GradeMaximum).HasPrecision(5, 2).HasDefaultValue(100m);
+        modelBuilder.Entity<Institution>().Property(item => item.GradeMinimum).HasPrecision(5, 2);
+        modelBuilder.Entity<Institution>().Property(item => item.PassingGrade).HasPrecision(5, 2).HasDefaultValue(75m)
+            .HasSentinel(-1m);
+        modelBuilder.Entity<Institution>().Property(item => item.MaximumEnrollmentUnits).HasPrecision(5, 2).HasDefaultValue(30m);
+        modelBuilder.Entity<Institution>().Property(item => item.RequiredNstpUnits).HasPrecision(5, 2).HasDefaultValue(2m)
+            .HasSentinel(-1m);
+        modelBuilder.Entity<Institution>().Property(item => item.RequireGraduationClearance).HasDefaultValue(true).ValueGeneratedNever();
+        modelBuilder.Entity<Institution>().Property(item => item.HonorsGrade).HasPrecision(5, 2);
+        modelBuilder.Entity<ImportRun>().HasIndex(item => new { item.InstitutionId, item.Dataset, item.FileHash }).IsUnique();
+        modelBuilder.Entity<ImportRun>().HasIndex(item => new { item.InstitutionId, item.CreatedAtUtc });
+        modelBuilder.Entity<WorkflowNotification>().HasOne(item => item.Recipient).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<WorkflowNotification>().HasIndex(item => new { item.RecipientId, item.EventKey }).IsUnique();
+        modelBuilder.Entity<WorkflowNotification>().HasIndex(item => new { item.RecipientId, item.CreatedAtUtc });
         modelBuilder.Entity<Institution>().HasIndex(x => x.PublicId).IsUnique();
         modelBuilder.Entity<Campus>().HasIndex(x => new { x.InstitutionId, x.Code }).IsUnique();
         modelBuilder.Entity<AcademicTerm>().HasIndex(x => new { x.InstitutionId, x.Code }).IsUnique();
         modelBuilder.Entity<AcademicProgram>().HasIndex(x => new { x.InstitutionId, x.Code }).IsUnique();
         modelBuilder.Entity<Subject>().HasIndex(x => new { x.InstitutionId, x.Code }).IsUnique();
         modelBuilder.Entity<SubjectPrerequisite>().HasIndex(x => new { x.SubjectId, x.PrerequisiteSubjectId }).IsUnique();
-        modelBuilder.Entity<CurriculumCourse>().HasIndex(x => new { x.ProgramId, x.SubjectId }).IsUnique();
+        modelBuilder.Entity<CurriculumCourse>().HasIndex(x => new { x.ProgramId, x.CurriculumVersionId, x.SubjectId }).IsUnique().AreNullsDistinct(false);
+        modelBuilder.Entity<CurriculumVersion>().HasIndex(x => new { x.ProgramId, x.Label }).IsUnique();
+        modelBuilder.Entity<CurriculumVersion>().HasIndex(x => x.ProgramId).IsUnique().HasFilter("\"IsCurrent\" = TRUE");
+        modelBuilder.Entity<CurriculumVersion>().HasOne(x => x.Program).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<CurriculumVersion>().HasQueryFilter(item => DepartmentScope == null || item.Program!.DepartmentId == DepartmentScope);
+        modelBuilder.Entity<CurriculumCourse>().HasOne(x => x.CurriculumVersion).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<Student>().HasOne(x => x.CurriculumVersion).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<Student>().Property<uint>("RowVersion").IsRowVersion();
+        modelBuilder.Entity<StudentMovement>().HasOne(item => item.Student).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<StudentMovement>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || Students.Any(student => student.Id == item.StudentId));
+        modelBuilder.Entity<StudentSubjectCredit>().HasOne(item => item.Student).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<StudentSubjectCredit>().HasOne(item => item.Subject).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<StudentSubjectCredit>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || Students.Any(student => student.Id == item.StudentId));
+        modelBuilder.Entity<StudentSubjectCredit>().HasIndex(item => new { item.StudentId, item.SubjectId }).IsUnique();
+        modelBuilder.Entity<StudentSubjectCredit>().Property(item => item.Units).HasPrecision(6, 2);
         modelBuilder.Entity<Student>().HasIndex(x => x.StudentNumber).IsUnique();
-        modelBuilder.Entity<Applicant>().HasIndex(x => x.Email).IsUnique();
+        modelBuilder.Entity<Applicant>().HasIndex(x => new { x.InstitutionId, x.Email }).IsUnique();
+        modelBuilder.Entity<Applicant>().HasIndex(x => x.AccountId).IsUnique();
+        modelBuilder.Entity<Applicant>().HasOne(x => x.Account).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<AdmissionApplication>().HasIndex(x => x.ApplicationNumber).IsUnique();
+        modelBuilder.Entity<AdmissionApplication>().HasIndex(x => new { x.ApplicantId, x.ProgramId, x.CampusId, x.AcademicTermId }).IsUnique();
+        modelBuilder.Entity<AdmissionApplication>().HasOne(x => x.AcademicTerm).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<AdmissionRequirement>().HasIndex(x => new { x.InstitutionId, x.Code }).IsUnique();
         modelBuilder.Entity<ApplicationRequirement>().HasIndex(x => new { x.AdmissionApplicationId, x.AdmissionRequirementId }).IsUnique();
         modelBuilder.Entity<AdmissionDocument>().HasIndex(x => new { x.AdmissionApplicationId, x.DocumentType, x.FileName }).IsUnique();
@@ -82,6 +225,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.Entity<LedgerEntry>().HasIndex(x => x.IdempotencyKey).IsUnique();
         modelBuilder.Entity<PaymentTransaction>().HasIndex(x => x.IdempotencyKey).IsUnique();
         modelBuilder.Entity<PaymentTransaction>().HasIndex(x => new { x.Provider, x.ExternalPaymentId }).IsUnique();
+        modelBuilder.Entity<ScholarshipPolicyVersion>().HasIndex(item => new { item.ScholarshipProgramId, item.Version }).IsUnique();
+        modelBuilder.Entity<ScholarshipPolicyVersion>().HasOne(item => item.ScholarshipProgram).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ScholarshipPolicyVersion>().Property(item => item.MaximumAward).HasPrecision(14, 2);
+        modelBuilder.Entity<ScholarshipPolicyVersion>().Property(item => item.QualifyingGrade).HasPrecision(5, 2);
+        modelBuilder.Entity<ScholarshipApplication>().HasOne(item => item.PolicyVersion).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<ScholarshipProgram>().HasIndex(x => new { x.InstitutionId, x.Code }).IsUnique();
         modelBuilder.Entity<ScholarshipApplication>().HasIndex(x => new { x.StudentId, x.ScholarshipProgramId, x.AcademicTermId }).IsUnique();
         modelBuilder.Entity<ScholarshipAward>().HasIndex(x => x.ScholarshipApplicationId).IsUnique();
@@ -91,6 +239,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.Entity<FacultyAssignment>().HasIndex(x => x.ClassOfferingId).IsUnique();
         modelBuilder.Entity<GradeRecord>().HasIndex(x => x.EnrollmentItemId).IsUnique();
         modelBuilder.Entity<GradeCorrection>().HasIndex(x => new { x.GradeRecordId, x.Status });
+        modelBuilder.Entity<DocumentRequest>().Property<uint>("RowVersion").IsRowVersion();
         modelBuilder.Entity<DocumentRequest>().HasIndex(x => new { x.InstitutionId, x.Status, x.RequestedAtUtc });
         modelBuilder.Entity<NstpRecord>().HasIndex(x => new { x.InstitutionId, x.StudentId, x.AcademicTermId, x.Component }).IsUnique();
         modelBuilder.Entity<GraduationEvaluation>().HasIndex(x => new { x.InstitutionId, x.StudentId }).IsUnique();
@@ -99,11 +248,34 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.Entity<Clearance>().HasIndex(x => new { x.InstitutionId, x.StudentId, x.AcademicTermId, x.Office }).IsUnique();
         modelBuilder.Entity<ServiceAnnouncement>().HasIndex(x => new { x.InstitutionId, x.Status, x.PublishedAtUtc });
         modelBuilder.Entity<AuditEvent>().HasIndex(x => new { x.InstitutionId, x.OccurredAtUtc });
+        modelBuilder.Entity<TuitionFeeSchedule>().HasIndex(item => new { item.AcademicTermId, item.ProgramId })
+            .IsUnique().AreNullsDistinct(false);
+        modelBuilder.Entity<TuitionFeeSchedule>().HasOne(item => item.AcademicTerm).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<TuitionFeeSchedule>().HasOne(item => item.Program).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<TuitionFeeSchedule>().Property(item => item.TuitionPerUnit).HasPrecision(14, 2);
+        modelBuilder.Entity<TuitionFeeSchedule>().Property(item => item.FixedTuition).HasPrecision(14, 2);
+        modelBuilder.Entity<TuitionFeeSchedule>().Property(item => item.MiscellaneousFee).HasPrecision(14, 2);
+        modelBuilder.Entity<TuitionFeeSchedule>().Property<uint>("RowVersion").IsRowVersion();
+        modelBuilder.Entity<Assessment>().Property(item => item.AssessedUnits).HasPrecision(6, 2);
+        modelBuilder.Entity<Assessment>().Property(item => item.TuitionPerUnit).HasPrecision(14, 2);
+        modelBuilder.Entity<Assessment>().Property(item => item.FixedTuition).HasPrecision(14, 2);
+        modelBuilder.Entity<Assessment>().Property(item => item.MiscellaneousFee).HasPrecision(14, 2);
+        modelBuilder.Entity<LedgerEntry>().HasOne(item => item.CorrectsPayment).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<AssessmentInstallment>().HasOne(item => item.Assessment).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<AssessmentInstallment>().HasIndex(item => new { item.AssessmentId, item.Sequence }).IsUnique();
+        modelBuilder.Entity<AssessmentInstallment>().Property(item => item.Amount).HasPrecision(14, 2);
+        modelBuilder.Entity<AssessmentInstallment>().HasQueryFilter(item => (CampusScope == null && DepartmentScope == null)
+            || Assessments.Any(assessment => assessment.Id == item.AssessmentId));
         modelBuilder.Entity<Assessment>().Property(x => x.TotalAmount).HasPrecision(14, 2);
         modelBuilder.Entity<LedgerEntry>().Property(x => x.Amount).HasPrecision(14, 2);
         modelBuilder.Entity<PaymentTransaction>().Property(x => x.Amount).HasPrecision(14, 2);
         modelBuilder.Entity<ClassOffering>().HasOne(x => x.Subject).WithMany().HasForeignKey(x => x.SubjectId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<ClassOffering>().HasOne(x => x.AcademicTerm).WithMany().HasForeignKey(x => x.AcademicTermId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ClassOffering>().Property(x => x.RowVersion).IsConcurrencyToken();
+        modelBuilder.Entity<Enrollment>().Property<uint>("RowVersion").IsRowVersion();
+        modelBuilder.Entity<GradeRecord>().Property<uint>("RowVersion").IsRowVersion();
+        modelBuilder.Entity<GradeCorrection>().Property<uint>("RowVersion").IsRowVersion();
+        modelBuilder.Entity<AdmissionApplication>().Property<uint>("RowVersion").IsRowVersion();
         modelBuilder.Entity<Enrollment>().HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<Enrollment>().HasOne(x => x.AcademicTerm).WithMany().HasForeignKey(x => x.AcademicTermId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<EnrollmentItem>().HasOne(x => x.ClassOffering).WithMany().HasForeignKey(x => x.ClassOfferingId).OnDelete(DeleteBehavior.Restrict);
@@ -165,6 +337,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.Entity<DocumentRequest>().HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<DocumentRequest>().HasOne(x => x.IssuedByUser).WithMany().HasForeignKey(x => x.IssuedByUserId).OnDelete(DeleteBehavior.SetNull);
         modelBuilder.Entity<NstpRecord>().Property(x => x.Units).HasPrecision(5, 2);
+        modelBuilder.Entity<GraduationEvaluation>().Property(x => x.WeightedAverage).HasPrecision(5, 2);
+        modelBuilder.Entity<GraduationEvaluation>().Property(x => x.HonorsThreshold).HasPrecision(5, 2);
+        modelBuilder.Entity<GraduationApproval>().Property<uint>("RowVersion").IsRowVersion();
         modelBuilder.Entity<GraduationEvaluation>().Property(x => x.RequiredUnits).HasPrecision(6, 2);
         modelBuilder.Entity<GraduationEvaluation>().Property(x => x.EarnedUnits).HasPrecision(6, 2);
         modelBuilder.Entity<GraduationEvaluation>().Property(x => x.NstpUnits).HasPrecision(5, 2);

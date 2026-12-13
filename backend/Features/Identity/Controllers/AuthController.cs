@@ -12,6 +12,17 @@ namespace Tersivanta.Api.Features.Identity.Controllers;
 [ApiController, Route("api/v1/auth")]
 public sealed class AuthController(AuthService service) : BaseApiController
 {
+    [AllowAnonymous, HttpGet("registration/institutions")]
+    public async Task<IActionResult> RegistrationInstitutions(CancellationToken cancellationToken) =>
+        OkResponse(await service.GetRegistrationInstitutionsAsync(cancellationToken));
+
+    [AllowAnonymous, HttpPost("registration/applicant")]
+    public async Task<IActionResult> RegisterApplicant(RegisterApplicantRequest request, IValidator<RegisterApplicantRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return CreatedResponse(await service.RegisterApplicantAsync(request, cancellationToken));
+    }
+
     [AllowAnonymous, HttpPost("login")]
     [ProducesResponseType<ApiResponse<LoginResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Login(LoginRequest request, IValidator<LoginRequest> validator, CancellationToken cancellationToken)

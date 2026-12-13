@@ -1,4 +1,4 @@
-import type { AuthSession, IdentityActionResponse } from "@/shared/api/types";
+import type { AuthSession, IdentityActionResponse } from "@/services/api";
 import {
   apiBase,
   authTokenKey,

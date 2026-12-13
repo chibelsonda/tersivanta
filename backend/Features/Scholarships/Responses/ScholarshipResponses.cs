@@ -29,3 +29,7 @@ public sealed record ScholarshipOverviewResponse(
     ScholarshipTermResponse? Term,
     IReadOnlyList<ScholarshipProgramResponse> Programs,
     IReadOnlyList<ScholarshipApplicationResponse> Applications);
+
+public sealed record ScholarshipCandidate(Guid PublicId, string Label);
+public sealed record ScholarshipPolicyResponse(Guid PublicId, int Version, decimal MaximumAward, bool AllowStacking, bool CoversTuition,
+    bool CoversStipend, bool AllowRenewal, decimal? QualifyingGrade);

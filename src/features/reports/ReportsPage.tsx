@@ -1,3 +1,4 @@
+import ReportDatasets from "@/features/reports/ReportDatasets";
 import {
   Download,
   FileBarChart2,
@@ -92,6 +93,10 @@ export default function ReportsPage() {
               </Select>
             </label>
           </section>
+          <ReportDatasets
+            key={query.data.selectedTerm.publicId}
+            term={query.data.selectedTerm.publicId}
+          />
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
             {metrics.map((item) => (
               <article

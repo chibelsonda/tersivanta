@@ -1,7 +1,9 @@
+import { getAuthenticatedUser } from "@/shared/api/client";
+import ScholarshipSetup from "@/features/scholarships/ScholarshipSetup";
 import { useState } from "react";
 import { Award, Check, HandCoins, ShieldCheck, Users } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ScholarshipApplication } from "@/shared/api/types";
+import type { ScholarshipApplication } from "@/services/api";
 import { scholarshipsApi } from "@/features/scholarships/scholarshipsApi";
 import { ErrorBanner, LoadingBlock } from "@/shared/components/AsyncState";
 import {
@@ -15,6 +17,9 @@ import { date, money } from "@/shared/utils/format";
 
 export default function ScholarshipsPage() {
   const client = useQueryClient();
+  const canAllocate = ["admin", "registrar"].includes(
+    getAuthenticatedUser()?.role ?? "",
+  );
   const query = useQuery({
     queryKey: ["scholarship-overview"],
     queryFn: scholarshipsApi.scholarshipOverview,
@@ -124,6 +129,12 @@ export default function ScholarshipsPage() {
           )
         }
       />
+      {query.data?.term && (
+        <ScholarshipSetup
+          term={query.data.term.publicId}
+          programs={query.data.programs}
+        />
+      )}
       {query.isError ? (
         <ErrorBanner
           title="Scholarship data is unavailable."
@@ -365,7 +376,11 @@ export default function ScholarshipsPage() {
                       </label>
                       <Button
                         className="button primary full-width"
-                        disabled={busy || !selected.hasConfirmedEnrollment}
+                        disabled={
+                          busy ||
+                          selected.status !== "Submitted" ||
+                          !selected.hasConfirmedEnrollment
+                        }
                         onClick={decide}
                       >
                         <HandCoins size={15} />
@@ -378,7 +393,8 @@ export default function ScholarshipsPage() {
                         </small>
                       )}
                     </div>
-                    {selected.status === "Approved" &&
+                    {canAllocate &&
+                      selected.status === "Approved" &&
                       selected.remainingAmount > 0 && (
                         <div className="decision-section">
                           <p className="eyebrow">AWARD ALLOCATION</p>

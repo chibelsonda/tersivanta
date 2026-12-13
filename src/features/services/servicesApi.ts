@@ -3,7 +3,7 @@ import type {
   ServiceAnnouncement,
   ServiceOverview,
   ServiceRequest,
-} from "@/shared/api/types";
+} from "@/services/api";
 import { request } from "@/shared/api/client";
 
 export const servicesApi = {

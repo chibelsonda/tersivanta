@@ -22,7 +22,9 @@ public sealed record GraduationEvaluationResponse(
     decimal EarnedUnits,
     decimal NstpUnits,
     IReadOnlyList<string> Deficiencies,
-    DateTime EvaluatedAtUtc);
+    DateTime EvaluatedAtUtc,
+    decimal? WeightedAverage,
+    bool HonorsEligible);
 
 public sealed record GraduationApprovalResponse(
     Guid PublicId,

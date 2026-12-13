@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   authTokenKey,
   clearAuthSession,
+  refreshTokenKey,
   request,
   requestBlob,
 } from "@/shared/api/client";
@@ -75,5 +76,49 @@ describe("api client", () => {
         headers: expect.objectContaining({ Accept: "text/csv" }),
       }),
     );
+  });
+  it("leaves multipart content-type boundaries to the browser", async () => {
+    const body = new FormData();
+    body.set("file", new Blob(["sample"]), "preview.csv");
+    vi.mocked(fetch).mockResolvedValue(
+      new Response(JSON.stringify({ success: true, data: {} })),
+    );
+
+    await request("/imports/students/preview", { method: "POST", body });
+
+    const headers = new Headers(vi.mocked(fetch).mock.calls[0]?.[1]?.headers);
+    expect(headers.has("Content-Type")).toBe(false);
+  });
+
+  it("rotates a refresh session once for simultaneous unauthorized requests", async () => {
+    sessionStorage.setItem(authTokenKey, "old");
+    sessionStorage.setItem(refreshTokenKey, "refresh-old");
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockImplementation(async (url, init) => {
+      if (String(url).endsWith("/auth/refresh")) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              accessToken: "new",
+              refreshToken: "refresh-new",
+              user: { displayName: "Test", role: "student" },
+            },
+          }),
+        );
+      }
+      const token = new Headers(init?.headers).get("Authorization");
+      return token === "Bearer new"
+        ? new Response(JSON.stringify({ success: true, data: "ok" }))
+        : new Response("", { status: 401 });
+    });
+
+    await expect(
+      Promise.all([request("/students"), request("/portals/student")]),
+    ).resolves.toEqual(["ok", "ok"]);
+    expect(
+      fetchMock.mock.calls.filter(([url]) =>
+        String(url).endsWith("/auth/refresh"),
+      ),
+    ).toHaveLength(1);
   });
 });

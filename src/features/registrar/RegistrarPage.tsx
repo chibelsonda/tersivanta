@@ -25,6 +25,8 @@ import { Button, Select, Textarea } from "@/shared/components/FormControls";
 const documentTypes = [
   "Certificate of enrollment",
   "Transcript of records",
+  "Certificate of grades",
+  "Certificate of registration",
   "Certificate of good moral character",
   "Honorable dismissal",
 ];
@@ -72,8 +74,8 @@ export default function RegistrarPage() {
     },
   });
   const issueMutation = useMutation({
-    mutationFn: (publicId: string) =>
-      registrarApi.issueDocumentRequest(publicId),
+    mutationFn: ({ publicId, notes }: { publicId: string; notes?: string }) =>
+      registrarApi.issueDocumentRequest(publicId, notes),
     onSuccess: async () => {
       await client.invalidateQueries({
         queryKey: ["registrar-document-requests"],
@@ -90,9 +92,19 @@ export default function RegistrarPage() {
     await createMutation.mutateAsync(values);
   }
 
-  async function issue(publicId: string) {
+  async function issue(publicId: string, type: string) {
     setSuccess("");
-    await issueMutation.mutateAsync(publicId);
+    const needsStatement = ![
+      "Certificate of enrollment",
+      "Certificate of registration",
+      "Transcript of records",
+      "Certificate of grades",
+    ].includes(type);
+    const notes = needsStatement
+      ? window.prompt("Enter the registrar’s certification statement")
+      : undefined;
+    if (needsStatement && !notes?.trim()) return;
+    await issueMutation.mutateAsync({ publicId, notes: notes ?? undefined });
   }
 
   async function download(publicId: string) {
@@ -277,7 +289,9 @@ export default function RegistrarPage() {
                       <Button
                         className="rounded-md px-2 py-1 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-60 dark:text-indigo-300 dark:hover:bg-indigo-950"
                         disabled={issueMutation.isPending}
-                        onClick={() => void issue(request.publicId)}
+                        onClick={() =>
+                          void issue(request.publicId, request.documentType)
+                        }
                       >
                         Issue
                       </Button>

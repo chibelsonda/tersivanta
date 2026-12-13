@@ -20,14 +20,16 @@ public sealed record AcademicCurriculumCourseResponse(
     string YearLevel,
     int Semester,
     bool IsRequired,
-    int Sequence);
+    int Sequence,
+    Guid? CurriculumVersionPublicId);
 
 public sealed record AcademicPrerequisiteResponse(
     Guid PublicId,
     Guid SubjectPublicId,
     Guid PrerequisiteSubjectPublicId,
     string SubjectCode,
-    string PrerequisiteSubjectCode);
+    string PrerequisiteSubjectCode,
+    bool IsCorequisite);
 
 public sealed record AcademicCatalogResponse(
     AcademicInstitutionResponse Institution,
@@ -36,4 +38,7 @@ public sealed record AcademicCatalogResponse(
     IReadOnlyList<AcademicProgramResponse> Programs,
     IReadOnlyList<AcademicSubjectResponse> Subjects,
     IReadOnlyList<AcademicCurriculumCourseResponse> Curriculum,
-    IReadOnlyList<AcademicPrerequisiteResponse> Prerequisites);
+    IReadOnlyList<AcademicPrerequisiteResponse> Prerequisites,
+    IReadOnlyList<CurriculumVersionResponse> CurriculumVersions);
+
+public sealed record CurriculumVersionResponse(Guid PublicId, Guid ProgramPublicId, string Label, bool IsCurrent, DateTime? PublishedAtUtc);

@@ -9,7 +9,7 @@ using Tersivanta.Api.Features.Registrar.Services;
 
 namespace Tersivanta.Api.Features.Registrar.Controllers;
 
-[ApiController, Authorize(Roles = "registrar,admin"), Route("api/v1/registrar")]
+[ApiController, Authorize(Roles = "registrar,admin,student"), Route("api/v1/registrar")]
 public sealed class RegistrarController(RegistrarService service) : BaseApiController
 {
     [HttpGet("document-requests")]
@@ -24,7 +24,7 @@ public sealed class RegistrarController(RegistrarService service) : BaseApiContr
         return CreatedResponse(await service.CreateDocumentRequestAsync(User, request, cancellationToken));
     }
 
-    [HttpPost("document-requests/{publicId:guid}/issue")]
+    [HttpPost("document-requests/{publicId:guid}/issue"), Authorize(Roles = "registrar,admin")]
     [ProducesResponseType<ApiResponse<DocumentRequestResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> IssueDocumentRequest(Guid publicId, IssueDocumentRequest request, IValidator<IssueDocumentRequest> validator, CancellationToken cancellationToken)
     {

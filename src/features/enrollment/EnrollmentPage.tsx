@@ -1,5 +1,9 @@
+import EnrollmentAmendmentPanel from "@/features/enrollment/EnrollmentAmendmentPanel";
+import { Link } from "react-router-dom";
+import { getAuthenticatedUser } from "@/shared/api/client";
+import { money } from "@/shared/utils/format";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   ArrowRight,
@@ -12,13 +16,14 @@ import {
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
-import { type Enrollment, type EnrollmentValidation } from "@/shared/api/types";
+import { type Enrollment, type EnrollmentValidation } from "@/services/api";
 import { enrollmentApi } from "@/features/enrollment/enrollmentApi";
 import { ErrorBanner, LoadingBlock } from "@/shared/components/AsyncState";
 import { Button, Input, Select } from "@/shared/components/FormControls";
 import { PageHeading } from "@/shared/components/PageHeading";
 
 export default function EnrollmentPage() {
+  const isStudent = getAuthenticatedUser()?.role === "student";
   const [step, setStep] = useState(1);
   const [studentId, setStudentId] = useState("");
   const [offerings, setOfferings] = useState<string[]>([]);
@@ -36,6 +41,25 @@ export default function EnrollmentPage() {
     queryKey: ["enrollment-options"],
     queryFn: enrollmentApi.enrollmentOptions,
   });
+  const client = useQueryClient();
+  const waiting = useQuery({
+    queryKey: ["enrollment-waitlist", enrollmentId],
+    queryFn: ({ signal }) => enrollmentApi.waitlist(enrollmentId, signal),
+    enabled: Boolean(enrollmentId && step === 2),
+  });
+  const updateWaitlist = useMutation({
+    mutationFn: ({ offering, join }: { offering: string; join: boolean }) =>
+      enrollmentApi.setWaitlist(enrollmentId, offering, join),
+    onSuccess: (entries) =>
+      client.setQueryData(["enrollment-waitlist", enrollmentId], entries),
+  });
+  const preview = useQuery({
+    queryKey: ["enrollment-estimate", enrollmentId, offerings],
+    queryFn: ({ signal }) =>
+      enrollmentApi.quote(enrollmentId, offerings, signal),
+    enabled: step === 2 && Boolean(enrollmentId) && offerings.length > 0,
+  });
+  const estimate = step === 2 ? preview.data : validation?.estimate;
   const options = query.data;
   const student = options?.students.find((item) => item.publicId === studentId);
   const selectedRows =
@@ -71,6 +95,7 @@ export default function EnrollmentPage() {
       setDraftItems(result.items);
       setOfferings(result.items.map((item) => item.offeringPublicId));
       setStep(result.status === "Draft" ? 2 : 3);
+      setCompleted(result.status === "Confirmed");
     });
   }
 
@@ -113,9 +138,9 @@ export default function EnrollmentPage() {
         setStep(2);
         return;
       }
-      await enrollmentApi.confirmEnrollment(enrollmentId);
-      setEnrollmentStatus("Confirmed");
-      setCompleted(true);
+      const confirmed = await enrollmentApi.confirmEnrollment(enrollmentId);
+      setEnrollmentStatus(confirmed.status);
+      setCompleted(confirmed.status === "Confirmed");
     });
   }
 
@@ -132,6 +157,15 @@ export default function EnrollmentPage() {
     await run(async () => {
       const result = await enrollmentApi.approveEnrollment(enrollmentId);
       setEnrollmentStatus(result.status);
+    });
+  }
+
+  async function cancel() {
+    if (!enrollmentId || !window.confirm("Cancel this enrollment?")) return;
+    await run(async () => {
+      const result = await enrollmentApi.cancel(enrollmentId);
+      setEnrollmentStatus(result.status);
+      setCompleted(false);
     });
   }
 
@@ -165,6 +199,12 @@ export default function EnrollmentPage() {
           onRetry={() => setError("")}
         />
       )}
+      {completed && !isStudent && options && (
+        <EnrollmentAmendmentPanel
+          enrollmentId={enrollmentId}
+          options={options.offerings}
+        />
+      )}
       {completed ? (
         <div className="success-card">
           <div className="success-icon">
@@ -176,6 +216,12 @@ export default function EnrollmentPage() {
             The API confirmed the enrollment and reserved class seats in one
             transaction.
           </p>
+          <Link
+            className="button secondary"
+            to={`/app/enrollment/${enrollmentId}/registration`}
+          >
+            View registration certificate
+          </Link>
           <Button className="button primary" onClick={reset}>
             Start another enrollment
           </Button>
@@ -277,12 +323,13 @@ export default function EnrollmentPage() {
                     </div>
                     <div className="offering-list">
                       {options?.offerings.map((offering) => (
-                        <label
+                        <div
                           key={offering.publicId}
                           className={`offering-row ${offerings.includes(offering.publicId) ? "selected" : ""}`}
                         >
                           <Input
                             type="checkbox"
+                            aria-label={`${offering.subjectCode} ${offering.section}`}
                             checked={offerings.includes(offering.publicId)}
                             disabled={offering.availableSeats === 0}
                             onChange={(event) =>
@@ -309,9 +356,36 @@ export default function EnrollmentPage() {
                           >
                             {offering.availableSeats ? "Available" : "Full"}
                           </span>
-                        </label>
+                          {(() => {
+                            const entry = waiting.data?.find(
+                              (item) =>
+                                item.offeringPublicId === offering.publicId,
+                            );
+                            return entry || offering.availableSeats === 0 ? (
+                              <Button
+                                className="button secondary compact"
+                                disabled={updateWaitlist.isPending}
+                                onClick={() =>
+                                  updateWaitlist.mutate({
+                                    offering: offering.publicId,
+                                    join: !entry,
+                                  })
+                                }
+                              >
+                                {entry
+                                  ? `Leave waitlist (#${entry.position})`
+                                  : "Join waitlist"}
+                              </Button>
+                            ) : null;
+                          })()}
+                        </div>
                       ))}
                     </div>
+                    {updateWaitlist.error && (
+                      <p className="text-sm text-red-600" role="alert">
+                        {updateWaitlist.error.message}
+                      </p>
+                    )}
                     {validation && !validation.isValid && (
                       <div className="note-box error-note">
                         <CircleAlert size={17} />
@@ -385,6 +459,15 @@ export default function EnrollmentPage() {
               <span>
                 {totalUnits} units selected · Step {step} of 3
               </span>
+              {!isStudent && step === 3 && enrollmentStatus !== "Cancelled" && (
+                <Button
+                  className="button secondary"
+                  disabled={busy}
+                  onClick={cancel}
+                >
+                  Cancel enrollment
+                </Button>
+              )}
               {step < 3 ? (
                 <Button
                   className="button primary"
@@ -416,7 +499,7 @@ export default function EnrollmentPage() {
                       )}
                     </Button>
                   )}
-                  {enrollmentStatus === "Submitted" && (
+                  {!isStudent && enrollmentStatus === "Submitted" && (
                     <Button
                       className="button primary"
                       disabled={busy}
@@ -430,7 +513,7 @@ export default function EnrollmentPage() {
                       )}
                     </Button>
                   )}
-                  {enrollmentStatus === "Approved" && (
+                  {!isStudent && enrollmentStatus === "Approved" && (
                     <Button
                       className="button primary"
                       disabled={busy}
@@ -476,13 +559,29 @@ export default function EnrollmentPage() {
                 </strong>
               </div>
             </div>
-            <div className="assessment-placeholder">
-              <span>Assessment</span>
-              <strong>Calculated by API</strong>
-              <small>
-                Fee policies and scholarships are applied server-side.
-              </small>
-            </div>
+            {estimate && (
+              <div className="grid gap-1 pt-3 text-sm">
+                <strong>Estimated assessment</strong>
+                <span>Tuition {money(estimate.tuition)}</span>
+                <span>
+                  Miscellaneous fees {money(estimate.miscellaneousFee)}
+                </span>
+                <strong>Total {money(estimate.total)}</strong>
+              </div>
+            )}
+
+            {preview.error && step === 2 && (
+              <p className="pt-3 text-sm text-red-600" role="alert">
+                {preview.error.message}
+              </p>
+            )}
+            {((step === 2 && preview.isSuccess) ||
+              (step === 3 && validation)) &&
+              !estimate && (
+                <p className="pt-3 text-sm">
+                  A tuition schedule is unavailable for this program and term.
+                </p>
+              )}
           </aside>
         </section>
       )}

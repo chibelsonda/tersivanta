@@ -24,7 +24,8 @@ public sealed record AdmissionDocumentResponse(
     string Status,
     string Notes,
     DateTime SubmittedAtUtc,
-    DateTime? VerifiedAtUtc);
+    DateTime? VerifiedAtUtc,
+    bool HasContent);
 
 public sealed record AdmissionExamResponse(
     Guid PublicId,
@@ -60,3 +61,15 @@ public sealed record AdmissionDetailResponse(
     IReadOnlyList<AdmissionDocumentResponse> Documents,
     IReadOnlyList<AdmissionExamResponse> Exams,
     IReadOnlyList<AdmissionInterviewResponse> Interviews);
+
+public sealed record PrivateAdmissionFile(string FileName, string ContentType, byte[] Content);
+
+public sealed record ApplicantApplicationResponse(
+    Guid PublicId, string ApplicationNumber, string Status,
+    IReadOnlyList<ApplicantRequirementStatus> Requirements,
+    IReadOnlyList<ApplicantFileStatus> Documents,
+    IReadOnlyList<ApplicantAppointment> Appointments);
+
+public sealed record ApplicantRequirementStatus(string Name, bool Required, string Status);
+public sealed record ApplicantFileStatus(Guid PublicId, string Name, string Status, bool HasContent);
+public sealed record ApplicantAppointment(string Type, DateTime ScheduledAt, string Status);

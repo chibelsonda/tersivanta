@@ -26,3 +26,28 @@ public sealed class UpdateOfferingScheduleRequestValidator : AbstractValidator<U
         RuleFor(request => request.InstructorName).NotEmpty().MaximumLength(160);
     }
 }
+
+public sealed record CreateClassroomRequest(Guid CampusPublicId, string Code, int Capacity, bool IsLaboratory);
+
+public sealed class CreateClassroomRequestValidator : AbstractValidator<CreateClassroomRequest>
+{
+    public CreateClassroomRequestValidator()
+    {
+        RuleFor(request => request.CampusPublicId).NotEmpty();
+        RuleFor(request => request.Code).NotEmpty().MaximumLength(40);
+        RuleFor(request => request.Capacity).InclusiveBetween(1, 1000);
+    }
+}
+
+public sealed record CreateClassOfferingRequest(Guid CampusPublicId, Guid SubjectPublicId, string Section, int Capacity, bool RequiresLaboratory);
+
+public sealed class CreateClassOfferingRequestValidator : AbstractValidator<CreateClassOfferingRequest>
+{
+    public CreateClassOfferingRequestValidator()
+    {
+        RuleFor(request => request.CampusPublicId).NotEmpty();
+        RuleFor(request => request.SubjectPublicId).NotEmpty();
+        RuleFor(request => request.Section).NotEmpty().MaximumLength(40);
+        RuleFor(request => request.Capacity).InclusiveBetween(1, 1000);
+    }
+}

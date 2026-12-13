@@ -2,7 +2,7 @@ import type {
   DocumentDownload,
   DocumentRequest,
   DocumentRequestOverview,
-} from "@/shared/api/types";
+} from "@/services/api";
 import { request } from "@/shared/api/client";
 
 export const registrarApi = {

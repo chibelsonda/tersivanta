@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Tersivanta.Api.Common.Api;
 using Tersivanta.Api.Data;
+using Tersivanta.Api.Features.Notifications.Services;
 using Tersivanta.Api.Features.Admissions.Entities;
 using Tersivanta.Api.Features.Admissions.Requests;
 using Tersivanta.Api.Features.Admissions.Responses;
@@ -9,7 +10,7 @@ using Tersivanta.Api.Features.Students.Entities;
 
 namespace Tersivanta.Api.Features.Admissions.Services;
 
-public sealed class AdmissionService(AppDbContext db)
+public sealed class AdmissionService(AppDbContext db, NotificationService notifications)
 {
     public async Task<PagedResponse<AdmissionListItemResponse>> ListAsync(ClaimsPrincipal user, int page, int pageSize, CancellationToken cancellationToken)
     {
@@ -68,7 +69,7 @@ public sealed class AdmissionService(AppDbContext db)
                     .ToList(),
                 application.Documents
                     .OrderByDescending(document => document.SubmittedAtUtc)
-                    .Select(document => new AdmissionDocumentResponse(document.PublicId, document.DocumentType, document.FileName, document.Status, document.Notes, document.SubmittedAtUtc, document.VerifiedAtUtc))
+                    .Select(document => new AdmissionDocumentResponse(document.PublicId, document.DocumentType, document.FileName, document.Status, document.Notes, document.SubmittedAtUtc, document.VerifiedAtUtc, document.Content != null))
                     .ToList(),
                 application.Exams
                     .OrderByDescending(exam => exam.ScheduledAtUtc)
@@ -180,7 +181,7 @@ public sealed class AdmissionService(AppDbContext db)
     public async Task<AdmissionDetailResponse> DecideAsync(ClaimsPrincipal user, Guid publicId, DecideAdmissionRequest request, CancellationToken cancellationToken)
     {
         var institutionId = RequireInstitutionId(user);
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
         var application = await db.AdmissionApplications
             .Include(item => item.Applicant)
             .Include(item => item.Program)
@@ -201,8 +202,8 @@ public sealed class AdmissionService(AppDbContext db)
         if (decision is "Accepted" or "ConditionallyAccepted")
         {
             convertedStudent = application.ConvertedStudentId.HasValue
-                ? await db.Students.SingleAsync(student => student.Id == application.ConvertedStudentId.Value, cancellationToken)
-                : await db.Students.SingleOrDefaultAsync(student => student.Email == application.Applicant!.Email, cancellationToken);
+                ? await db.Students.SingleOrDefaultAsync(student => student.Id == application.ConvertedStudentId.Value && student.Program!.InstitutionId == institutionId, cancellationToken)
+                : await db.Students.SingleOrDefaultAsync(student => student.Email == application.Applicant!.Email && student.Program!.InstitutionId == institutionId, cancellationToken);
 
             if (convertedStudent is null)
             {
@@ -210,6 +211,8 @@ public sealed class AdmissionService(AppDbContext db)
                 {
                     CampusId = application.CampusId,
                     ProgramId = application.ProgramId,
+                    CurriculumVersionId = await db.CurriculumVersions.Where(item => item.ProgramId == application.ProgramId && item.IsCurrent)
+                        .Select(item => (long?)item.Id).SingleOrDefaultAsync(cancellationToken),
                     StudentNumber = await GenerateStudentNumberAsync(cancellationToken),
                     FirstName = application.Applicant!.FirstName,
                     LastName = application.Applicant.LastName,
@@ -225,6 +228,9 @@ public sealed class AdmissionService(AppDbContext db)
         }
 
         application.Status = decision;
+        if (application.Applicant?.AccountId is long recipientId)
+            await notifications.QueueAsync(institutionId, recipientId, $"admission:{application.PublicId}:{decision}", "Admission decision",
+                "An admission decision is available in the applicant portal.", cancellationToken);
         db.AdmissionDecisions.Add(new AdmissionDecision { AdmissionApplicationId = application.Id, Decision = decision, Reason = request.Reason?.Trim() });
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -241,6 +247,93 @@ public sealed class AdmissionService(AppDbContext db)
         while (await db.Students.AnyAsync(student => student.StudentNumber == studentNumber, cancellationToken));
 
         return studentNumber;
+    }
+
+    public async Task<ApplicantApplicationResponse> GetApplicantApplicationAsync(ClaimsPrincipal user, Guid publicId, CancellationToken cancellationToken)
+    {
+        var application = await ScopedApplications(user).AsNoTracking().Where(item => item.PublicId == publicId)
+            .Select(item => new
+            {
+                item.PublicId,
+                item.ApplicationNumber,
+                item.Status,
+                Requirements = item.Requirements.OrderBy(row => row.AdmissionRequirement!.Name)
+                    .Select(row => new ApplicantRequirementStatus(row.AdmissionRequirement!.Name, row.AdmissionRequirement.IsRequired, row.Status)).ToList(),
+                Documents = item.Documents.OrderByDescending(row => row.SubmittedAtUtc)
+                    .Select(row => new ApplicantFileStatus(row.PublicId, row.FileName, row.Status, row.Content != null)).ToList(),
+                Exams = item.Exams.Select(row => new ApplicantAppointment(row.ExamType, row.ScheduledAtUtc, row.Status)).ToList(),
+                Interviews = item.Interviews.Select(row => new ApplicantAppointment("Interview", row.ScheduledAtUtc, row.Status)).ToList(),
+            }).SingleOrDefaultAsync(cancellationToken)
+            ?? throw new KeyNotFoundException("The application was not found.");
+        return new(application.PublicId, application.ApplicationNumber, application.Status, application.Requirements,
+            application.Documents, application.Exams.Concat(application.Interviews).OrderBy(row => row.ScheduledAt).ToArray());
+    }
+
+    public const int MaxDocumentBytes = 8 * 1024 * 1024;
+
+    public async Task<ApplicantFileStatus> UploadDocumentAsync(ClaimsPrincipal user, Guid applicationPublicId, string documentType, IFormFile file, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(documentType) || documentType.Trim().Length > 100)
+            throw new InvalidOperationException("Select a document type of up to 100 characters.");
+        if (file.Length is <= 0 or > MaxDocumentBytes)
+            throw new InvalidOperationException("Upload a PDF, JPEG or PNG of up to 8 MB.");
+
+        var application = await ScopedApplications(user).SingleOrDefaultAsync(item => item.PublicId == applicationPublicId, cancellationToken)
+            ?? throw new KeyNotFoundException("The application was not found.");
+        if (user.IsInRole("applicant") && application.Status is "Accepted" or "Rejected")
+            throw new InvalidOperationException("Uploads are closed for this application.");
+
+        await using var buffer = new MemoryStream((int)file.Length);
+        await file.CopyToAsync(buffer, cancellationToken);
+        var content = buffer.ToArray();
+        var mediaType = GetDocumentType(content);
+        var extension = mediaType switch { "application/pdf" => ".pdf", "image/png" => ".png", _ => ".jpg" };
+        var name = Path.GetFileNameWithoutExtension(file.FileName.Replace('\\', '/'));
+        name = new string(name.Where(character => char.IsLetterOrDigit(character) || character is '-' or '_' or ' ').Take(100).ToArray()).Trim();
+        var displayName = (name.Length == 0 ? "document" : name) + extension;
+        var type = documentType.Trim();
+        var document = await db.AdmissionDocuments.SingleOrDefaultAsync(item => item.AdmissionApplicationId == application.Id
+            && item.DocumentType == type && item.FileName == displayName, cancellationToken);
+        if (document?.Status == "Verified") throw new InvalidOperationException("A verified document cannot be replaced.");
+        if (document is null)
+        {
+            document = new AdmissionDocument { AdmissionApplicationId = application.Id, DocumentType = type, FileName = displayName };
+            db.AdmissionDocuments.Add(document);
+        }
+        document.Content = content;
+        document.ContentType = mediaType;
+        document.Status = "Submitted";
+        document.VerifiedAtUtc = null;
+        document.SubmittedAtUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync(cancellationToken);
+        return new(document.PublicId, document.FileName, document.Status, true);
+    }
+
+    public async Task<PrivateAdmissionFile> DownloadDocumentAsync(ClaimsPrincipal user, Guid applicationPublicId, Guid filePublicId, CancellationToken cancellationToken)
+    {
+        var applications = ScopedApplications(user).Where(item => item.PublicId == applicationPublicId);
+        return await db.AdmissionDocuments.AsNoTracking().Where(item => item.PublicId == filePublicId && item.Content != null
+            && applications.Any(application => application.Id == item.AdmissionApplicationId))
+            .Select(item => new PrivateAdmissionFile(item.FileName, item.ContentType!, item.Content!)).SingleOrDefaultAsync(cancellationToken)
+            ?? throw new KeyNotFoundException("The requested file was not found.");
+    }
+
+    private IQueryable<AdmissionApplication> ScopedApplications(ClaimsPrincipal user)
+    {
+        var institutionId = RequireInstitutionId(user);
+        var applications = db.AdmissionApplications.Where(item => item.Program!.InstitutionId == institutionId);
+        if (!user.IsInRole("applicant")) return applications;
+
+        Guid.TryParse(user.FindFirstValue("sub"), out var publicId);
+        return applications.Where(item => item.Applicant!.InstitutionId == institutionId && item.Applicant.Account!.PublicId == publicId);
+    }
+
+    private static string GetDocumentType(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.StartsWith("%PDF-"u8) && bytes.LastIndexOf("%%EOF"u8) >= Math.Max(0, bytes.Length - 1024)) return "application/pdf";
+        if (bytes.StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }) && bytes.EndsWith(new byte[] { 73, 69, 78, 68, 174, 66, 96, 130 })) return "image/png";
+        if (bytes.StartsWith(new byte[] { 255, 216, 255 }) && bytes.EndsWith(new byte[] { 255, 217 })) return "image/jpeg";
+        throw new InvalidOperationException("The file content does not match a supported PDF, PNG or JPEG.");
     }
 
     private async Task<AdmissionApplication> FindApplicationAsync(Guid publicId, long institutionId, CancellationToken cancellationToken) =>

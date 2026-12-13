@@ -31,9 +31,14 @@ export TERSIVANTA_TEST_CONNECTION_STRING='Host=localhost;Port=5432;Database=ters
 dotnet test backend/tests/Tersivanta.Api.Tests/Tersivanta.Api.Tests.csproj
 ~~~
 
-The current API suite covers the health endpoint, shared unauthorized
-responses, validation envelopes, migration application and demo seeding.
-Additional workflow coverage should be added as each transactional feature is
-stabilized. Critical acceptance scenarios include admission conversion,
-duplicate/last-seat enrollment, prerequisite rejection, ledger
-reconciliation, grade release and cross-campus isolation.
+The PostgreSQL account needs permission to create and drop a temporary
+schema in the dedicated test database. Workflow tests isolate their data
+in a schema per test. The separate migration and demo-seed test uses
+the database's configured default schema.
+
+The API suite covers the health endpoint, unauthorized and validation
+envelopes, migration and demo seeding, approved enrollment confirmation,
+last-seat competition, concurrent payments, refund reconciliation, campus
+scope, student ownership, applicant uploads, import preview and replay,
+and workbook export. The guide also requires additional tests for published
+grades, policies, prerequisites, graduation, and other production workflows.

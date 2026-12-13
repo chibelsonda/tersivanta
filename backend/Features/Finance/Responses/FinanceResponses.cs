@@ -53,4 +53,13 @@ public sealed record FinancePaymentTransactionResponse(
 public sealed record FinanceAccountDetailResponse(
     FinanceAssessmentResponse? Assessment,
     IReadOnlyList<FinanceLedgerEntryResponse> LedgerEntries,
-    IReadOnlyList<FinancePaymentTransactionResponse> PaymentTransactions);
+    IReadOnlyList<FinancePaymentTransactionResponse> PaymentTransactions,
+    IReadOnlyList<AssessmentInstallmentResponse> Installments);
+
+public sealed record TuitionFeeScheduleResponse(Guid PublicId, Guid? ProgramPublicId, string? Program, decimal TuitionPerUnit, decimal FixedTuition, decimal MiscellaneousFee);
+public sealed record TuitionEstimateResponse(decimal Units, decimal Tuition, decimal MiscellaneousFee, decimal Total);
+
+public sealed record TuitionProgramResponse(Guid PublicId, string Label);
+
+public sealed record AssessmentInstallmentResponse(int Sequence, DateOnly DueOn, decimal Amount, decimal Outstanding);
+public sealed record PaymentReceiptResponse(Guid PublicId, string Institution, string Student, string StudentNumber, string Term, string Reference, decimal Amount, DateTime PostedAt);

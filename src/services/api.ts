@@ -15,6 +15,7 @@ export type AuthenticatedUser = {
   displayName: string;
   email: string;
   role: string;
+  institutionName?: string;
 };
 
 export type AuthSession = {
@@ -35,8 +36,12 @@ export type Dashboard = {
     value: number;
     trend: string;
     tone: "blue" | "green" | "amber" | "slate";
+    currency?: "PHP" | null;
   }[];
   enrollmentTrend: { label: string; value: number }[];
+  campuses: { publicId: string; label: string }[];
+  terms: { publicId: string; label: string }[];
+  selectedTermPublicId: string | null;
   workQueue: { label: string; detail: string; count: number; route: string }[];
 };
 export type Student = {
@@ -96,6 +101,7 @@ export type AdmissionDetail = Admission & {
     notes: string;
     submittedAtUtc: string;
     verifiedAtUtc: string | null;
+    hasContent: boolean;
   }[];
   exams: {
     publicId: string;
@@ -174,6 +180,7 @@ export type FinanceOverview = {
   accounts: FinanceAccount[];
 };
 export type FinanceAccountDetail = {
+  installments: AssessmentInstallment[];
   assessment: {
     publicId: string;
     studentName: string;
@@ -291,6 +298,7 @@ export type Enrollment = {
     offeringPublicId: string;
     section: string | null;
     units: number;
+    subjectCode?: string | null;
   }[];
 };
 export type EnrollmentValidation = {
@@ -298,6 +306,12 @@ export type EnrollmentValidation = {
   isValid: boolean;
   totalUnits: number;
   issues: { code: string; message: string }[];
+  estimate?: {
+    units: number;
+    tuition: number;
+    miscellaneousFee: number;
+    total: number;
+  } | null;
 };
 export type AcademicCatalog = {
   institution: { publicId: string; name: string; type: string };
@@ -327,6 +341,14 @@ export type AcademicCatalog = {
     semester: number;
     isRequired: boolean;
     sequence: number;
+    curriculumVersionPublicId: string | null;
+  }[];
+  curriculumVersions: {
+    publicId: string;
+    programPublicId: string;
+    label: string;
+    isCurrent: boolean;
+    publishedAtUtc: string | null;
   }[];
   prerequisites: {
     publicId: string;
@@ -334,6 +356,7 @@ export type AcademicCatalog = {
     prerequisiteSubjectPublicId: string;
     subjectCode: string;
     prerequisiteSubjectCode: string;
+    isCorequisite: boolean;
   }[];
 };
 export type DocumentRequest = {
@@ -383,6 +406,8 @@ export type GraduationEvaluation = {
   nstpUnits: number;
   deficiencies: string[];
   evaluatedAtUtc: string;
+  weightedAverage: number | null;
+  honorsEligible: boolean;
 };
 export type GraduationStudent = {
   studentPublicId: string;
@@ -462,6 +487,8 @@ export type ReportsOverview = {
 };
 export type AdministrationOverview = {
   roles: string[];
+  campuses: { publicId: string; name: string }[];
+  departments: { publicId: string; name: string }[];
   users: {
     publicId: string;
     displayName: string;
@@ -469,6 +496,9 @@ export type AdministrationOverview = {
     role: string;
     isActive: boolean;
     mfaEnabled: boolean;
+    campusPublicId: string | null;
+    departmentPublicId: string | null;
+    clearanceOffice: string | null;
   }[];
   auditEvents: {
     publicId: string;
@@ -480,4 +510,250 @@ export type AdministrationOverview = {
     occurredAtUtc: string;
   }[];
   mfaPolicy: { required: boolean; activeUsersWithoutMfa: number };
+};
+
+export type StudentDirectoryFilters = {
+  search: string;
+  status: string;
+  campusPublicId: string;
+  programPublicId: string;
+  sort: string;
+  page: number;
+};
+
+export type StudentDirectoryOptions = {
+  campuses: { publicId: string; label: string }[];
+  programs: { publicId: string; label: string }[];
+  statuses: string[];
+};
+
+export type PortalOption = { publicId: string; label: string };
+export type ApplicantRegistration = {
+  institutionPublicId: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  password: string;
+  phone?: string;
+};
+export type ApplicantPortal = {
+  institution: string;
+  campuses: PortalOption[];
+  programs: PortalOption[];
+  applications: {
+    publicId: string;
+    applicationNumber: string;
+    status: string;
+    program: string;
+  }[];
+  canApply: boolean;
+};
+export type ApplicantApplication = {
+  publicId: string;
+  applicationNumber: string;
+  status: string;
+  requirements: { name: string; required: boolean; status: string }[];
+  documents: {
+    publicId: string;
+    name: string;
+    status: string;
+    hasContent: boolean;
+  }[];
+  appointments: { type: string; scheduledAt: string; status: string }[];
+};
+export type StudentPortal = {
+  publicId: string;
+  studentNumber: string;
+  name: string;
+  program: string;
+  campus: string;
+  yearLevel: string;
+  selfEnrollment: boolean;
+  enrollments: {
+    publicId: string;
+    term: string;
+    status: string;
+    units: number;
+    classes: {
+      subject: string;
+      section: string;
+      days: string;
+      start: string | null;
+      end: string | null;
+      room: string;
+    }[];
+  }[];
+  grades: { subject: string; term: string; grade: number; remarks: string }[];
+  statements: {
+    term: string;
+    assessed: number;
+    balance: number;
+    installments: AssessmentInstallment[];
+    entries: {
+      publicId: string;
+      date: string;
+      type: string;
+      description: string;
+      amount: number;
+    }[];
+  }[];
+  notices: { title: string; message: string; publishedAt: string | null }[];
+  clearances: { label: string; status: string }[];
+  documentRequests: { label: string; status: string }[];
+  scholarships: { label: string; status: string }[];
+};
+
+export type TuitionSchedule = {
+  publicId: string;
+  programPublicId: string | null;
+  program: string | null;
+  tuitionPerUnit: number;
+  fixedTuition: number;
+  miscellaneousFee: number;
+};
+
+export type InstitutionOrganization = {
+  units: {
+    publicId: string;
+    type: string;
+    code: string;
+    name: string;
+    parentPublicId: string | null;
+  }[];
+  programs: {
+    publicId: string;
+    name: string;
+    departmentPublicId: string | null;
+  }[];
+};
+export type InstitutionAcademicPolicy = {
+  gradeMinimum: number;
+  gradeMaximum: number;
+  passingGrade: number;
+  lowerGradesAreBetter: boolean;
+  maximumUnits: number;
+  requiredNstpUnits: number;
+  requireGraduationClearance: boolean;
+  honorsGrade: number | null;
+};
+export type InstitutionPortalPolicy = {
+  allowApplicantRegistration: boolean;
+  allowSelfEnrollment: boolean;
+};
+
+export type ReportDataset = {
+  columns: string[];
+  rows: string[][];
+  total: number;
+};
+export type ReportDatasetFilters = {
+  termPublicId: string;
+  campusPublicId: string;
+  departmentPublicId: string;
+  programPublicId: string;
+  from: string;
+  to: string;
+  page: number;
+};
+export type ReportFilterOptions = {
+  campuses: PortalOption[];
+  departments: PortalOption[];
+  programs: PortalOption[];
+};
+
+export type SchedulingOptions = {
+  campuses: PortalOption[];
+  subjects: PortalOption[];
+  rooms: {
+    publicId: string;
+    campusPublicId: string;
+    code: string;
+    capacity: number;
+    isLaboratory: boolean;
+  }[];
+};
+export type EnrollmentWaitlist = {
+  offeringPublicId: string;
+  position: number;
+  section: string;
+};
+export type EnrollmentAmendment = {
+  publicId: string;
+  reason: string;
+  previousUnits: number;
+  currentUnits: number;
+  previousAssessment: number | null;
+  currentAssessment: number | null;
+  createdAtUtc: string;
+};
+
+export type WorkflowNotification = {
+  publicId: string;
+  title: string;
+  message: string;
+  createdAtUtc: string;
+  readAtUtc: string | null;
+};
+
+export type ImportTemplate = { dataset: string; columns: string[] };
+export type ImportResult = {
+  rowCount: number;
+  errors: { row: number; message: string }[];
+  sample: string[][];
+  importedRows: number;
+};
+export type ImportHistoryEntry = {
+  publicId: string;
+  dataset: string;
+  importedRows: number;
+  importedAtUtc: string;
+};
+export type StudentAcademicHistory = {
+  movements: {
+    publicId: string;
+    previousCampus: string;
+    previousProgram: string;
+    campus: string;
+    program: string;
+    reason: string;
+    effectiveAt: string;
+  }[];
+  credits: {
+    publicId: string;
+    code: string;
+    title: string;
+    origin: string;
+    reference: string;
+    units: number;
+    creditedAt: string;
+  }[];
+  subjects: PortalOption[];
+};
+
+export type AssessmentInstallment = {
+  sequence: number;
+  dueOn: string;
+  amount: number;
+  outstanding: number;
+};
+export type PaymentReceipt = {
+  publicId: string;
+  institution: string;
+  student: string;
+  studentNumber: string;
+  term: string;
+  reference: string;
+  amount: number;
+  postedAt: string;
+};
+
+export type ScholarshipPolicy = {
+  publicId: string;
+  version: number;
+  maximumAward: number;
+  allowStacking: boolean;
+  coversTuition: boolean;
+  coversStipend: boolean;
+  allowRenewal: boolean;
+  qualifyingGrade: number | null;
 };

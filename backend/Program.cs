@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading.RateLimiting;
 using Tersivanta.Api.Data;
 using Tersivanta.Api.Common.Api;
+using Tersivanta.Api.Common.Security;
 using Tersivanta.Api.Data.Seeding;
 using Tersivanta.Api.Middleware;
 
@@ -42,6 +43,7 @@ var signingKey = builder.Configuration["TERSIVANTA_JWT_SIGNING_KEY"]
 builder.Services.AddAuthentication("Bearer").AddJwtBearer(options =>
 {
     options.MapInboundClaims = false;
+    options.Events = new() { OnTokenValidated = InstitutionAccess.ValidateAccountAsync };
     options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
     options.TokenValidationParameters = new TokenValidationParameters
     {
@@ -67,20 +69,28 @@ builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(
         ?? "Host=localhost;Port=5432;Database=tersivanta_test;Username=postgres;Password=postgres"));
 builder.Services.AddScoped<Tersivanta.Api.Features.Dashboard.Services.DashboardService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Students.Services.StudentService>();
+builder.Services.AddScoped<Tersivanta.Api.Features.Students.Services.StudentAcademicHistoryService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Admissions.Services.AdmissionService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Enrollments.Services.EnrollmentService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Academic.Services.AcademicCatalogService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Scheduling.Services.SchedulingService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Finance.Services.FinanceService>();
+builder.Services.AddScoped<Tersivanta.Api.Features.Finance.Services.TuitionScheduleService>();
+builder.Services.AddScoped<Tersivanta.Api.Features.Finance.Services.InstallmentService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Scholarships.Services.ScholarshipService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Faculty.Services.FacultyGradingService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Registrar.Services.RegistrarService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Graduation.Services.GraduationService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Services.Services.ServiceDeskService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Reports.Services.ReportService>();
+builder.Services.AddScoped<Tersivanta.Api.Features.Reports.Services.ReportDatasetService>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Administration.Services.AdministrationService>();
 builder.Services.AddHttpClient<Tersivanta.Api.Features.Identity.Services.IIdentityEmailSender, Tersivanta.Api.Features.Identity.Services.IdentityEmailSender>();
 builder.Services.AddScoped<Tersivanta.Api.Features.Identity.Services.AuthService>();
+builder.Services.AddScoped<Tersivanta.Api.Features.Portals.Services.PortalService>();
+builder.Services.AddScoped<Tersivanta.Api.Features.Administration.Services.InstitutionSettingsService>();
+builder.Services.AddScoped<Tersivanta.Api.Features.Notifications.Services.NotificationService>();
+builder.Services.AddScoped<Tersivanta.Api.Features.Imports.Services.InstitutionImportService>();
 builder.Services.AddHttpContextAccessor();
 var configuredOrigins = builder.Configuration["TERSIVANTA_ALLOWED_ORIGINS"]?
     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];

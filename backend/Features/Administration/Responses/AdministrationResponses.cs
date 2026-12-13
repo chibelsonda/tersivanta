@@ -6,7 +6,10 @@ public sealed record AdminUserResponse(
     string Email,
     string Role,
     bool IsActive,
-    bool MfaEnabled);
+    bool MfaEnabled,
+    Guid? CampusPublicId,
+    Guid? DepartmentPublicId,
+    string? ClearanceOffice);
 
 public sealed record ProvisionedUserResponse(
     Guid PublicId,
@@ -30,8 +33,14 @@ public sealed record AuditEventResponse(
     string Actor,
     DateTime OccurredAtUtc);
 
+public sealed record AccessScopeOption(Guid PublicId, string Name);
+
 public sealed record AdministrationOverviewResponse(
     IReadOnlyList<string> Roles,
     IReadOnlyList<AdminUserResponse> Users,
     IReadOnlyList<AuditEventResponse> AuditEvents,
-    MfaPolicyResponse MfaPolicy);
+    MfaPolicyResponse MfaPolicy,
+    IReadOnlyList<AccessScopeOption> Campuses,
+    IReadOnlyList<AccessScopeOption> Departments);
+
+public sealed record PortalPolicyResponse(bool AllowApplicantRegistration, bool AllowSelfEnrollment);

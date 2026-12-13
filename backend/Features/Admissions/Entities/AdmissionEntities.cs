@@ -7,6 +7,8 @@ namespace Tersivanta.Api.Features.Admissions.Entities;
 public sealed class Applicant : EntityBase
 {
     public long InstitutionId { get; set; }
+    public long? AccountId { get; set; }
+    public Identity.Entities.User? Account { get; set; }
     public required string FirstName { get; set; }
     public required string LastName { get; set; }
     public required string Email { get; set; }
@@ -17,6 +19,8 @@ public sealed class Applicant : EntityBase
 public sealed class AdmissionApplication : EntityBase
 {
     public long ApplicantId { get; set; }
+    public long? AcademicTermId { get; set; }
+    public AcademicTerm? AcademicTerm { get; set; }
     public long ProgramId { get; set; }
     public long CampusId { get; set; }
     public required string ApplicationNumber { get; set; }
@@ -40,6 +44,8 @@ public sealed class AdmissionDocument : EntityBase
     public long AdmissionApplicationId { get; set; }
     public required string DocumentType { get; set; }
     public required string FileName { get; set; }
+    public string? ContentType { get; set; }
+    public byte[]? Content { get; set; }
     public string Status { get; set; } = "Submitted";
     public string Notes { get; set; } = "";
     public DateTime SubmittedAtUtc { get; set; } = DateTime.UtcNow;

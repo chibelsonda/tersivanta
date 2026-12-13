@@ -1,3 +1,5 @@
+using Tersivanta.Api.Features.Finance.Responses;
+
 namespace Tersivanta.Api.Features.Enrollments.Responses;
 
 public sealed record EnrollmentTermResponse(Guid PublicId, string Label);
@@ -23,7 +25,7 @@ public sealed record EnrollmentOptionsResponse(
     IReadOnlyList<EnrollmentStudentOptionResponse> Students,
     IReadOnlyList<EnrollmentOfferingResponse> Offerings);
 
-public sealed record EnrollmentItemResponse(Guid PublicId, Guid OfferingPublicId, string? Section, decimal Units);
+public sealed record EnrollmentItemResponse(Guid PublicId, Guid OfferingPublicId, string? Section, decimal Units, string? SubjectCode);
 
 public sealed record EnrollmentValidationIssue(string Code, string Message);
 
@@ -31,7 +33,8 @@ public sealed record EnrollmentValidationResponse(
     Guid EnrollmentPublicId,
     bool IsValid,
     decimal TotalUnits,
-    IReadOnlyList<EnrollmentValidationIssue> Issues);
+    IReadOnlyList<EnrollmentValidationIssue> Issues,
+    TuitionEstimateResponse? Estimate = null);
 
 public sealed record EnrollmentResponse(
     Guid PublicId,
@@ -41,3 +44,7 @@ public sealed record EnrollmentResponse(
     string AcademicTerm,
     decimal TotalUnits,
     IReadOnlyList<EnrollmentItemResponse> Items);
+
+public sealed record EnrollmentWaitlistResponse(Guid OfferingPublicId, int Position, string Section);
+public sealed record EnrollmentAmendmentResponse(Guid PublicId, string Reason, decimal PreviousUnits, decimal CurrentUnits,
+    decimal? PreviousAssessment, decimal? CurrentAssessment, DateTime CreatedAtUtc);

@@ -10,7 +10,7 @@ using Tersivanta.Api.Features.Finance.Services;
 namespace Tersivanta.Api.Features.Finance.Controllers;
 
 [ApiController, Authorize(Roles = "admin,registrar,accounting"), Route("api/v1/finance")]
-public sealed class FinanceController(FinanceService service) : BaseApiController
+public sealed class FinanceController(FinanceService service, TuitionScheduleService tuitionSchedules, InstallmentService installments) : BaseApiController
 {
     [HttpGet("overview")]
     [ProducesResponseType<ApiResponse<FinanceOverviewResponse>>(StatusCodes.Status200OK)]
@@ -34,6 +34,41 @@ public sealed class FinanceController(FinanceService service) : BaseApiControlle
     {
         await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
         return OkResponse(await service.PostPaymentAsync(User, request, cancellationToken), "Payment posted.");
+    }
+
+    [HttpPut("assessments/{publicId:guid}/installments"), Authorize(Roles = "admin,accounting")]
+    public async Task<IActionResult> SetInstallments(Guid publicId, SetInstallmentsRequest request, IValidator<SetInstallmentsRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return OkResponse(await installments.SetAsync(User, publicId, request, cancellationToken));
+    }
+
+    [HttpGet("tuition/programs")]
+    public async Task<IActionResult> TuitionPrograms(CancellationToken cancellationToken) => OkResponse(await tuitionSchedules.ProgramsAsync(User, cancellationToken));
+
+    [HttpGet("terms/{publicId:guid}/tuition")]
+    public async Task<IActionResult> ListTuition(Guid publicId, CancellationToken cancellationToken) =>
+        OkResponse(await tuitionSchedules.ListAsync(User, publicId, cancellationToken));
+
+    [HttpPut("terms/{publicId:guid}/tuition"), Authorize(Roles = "admin,accounting")]
+    public async Task<IActionResult> SetTuition(Guid publicId, SetTuitionFeeScheduleRequest request, IValidator<SetTuitionFeeScheduleRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return OkResponse(await tuitionSchedules.SetAsync(User, publicId, request, cancellationToken));
+    }
+
+    [HttpPost("payments/{publicId:guid}/reverse"), Authorize(Roles = "admin,accounting")]
+    public async Task<IActionResult> ReversePayment(Guid publicId, PaymentCorrectionRequest request, IValidator<PaymentCorrectionRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return OkResponse(await service.CorrectPaymentAsync(User, publicId, request, false, cancellationToken));
+    }
+
+    [HttpPost("payments/{publicId:guid}/refund"), Authorize(Roles = "admin,accounting")]
+    public async Task<IActionResult> RefundPayment(Guid publicId, PaymentCorrectionRequest request, IValidator<PaymentCorrectionRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return OkResponse(await service.CorrectPaymentAsync(User, publicId, request, true, cancellationToken));
     }
 
     [Authorize(Roles = "registrar,admin,accounting")]

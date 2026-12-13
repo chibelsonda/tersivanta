@@ -1,5 +1,5 @@
-import type { Admission, AdmissionDetail } from "@/shared/api/types";
-import { request } from "@/shared/api/client";
+import type { Admission, AdmissionDetail } from "@/services/api";
+import { request, requestBlob } from "@/shared/api/client";
 
 export const admissionsApi = {
   admissions: () =>
@@ -16,14 +16,14 @@ export const admissionsApi = {
       method: "POST",
       body: JSON.stringify({ decision, reason }),
     }),
-  createAdmissionDocument: (
-    publicId: string,
-    payload: { documentType: string; fileName: string; notes?: string },
-  ) =>
-    request<AdmissionDetail>(`/admissions/${publicId}/documents`, {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
+  uploadDocument: (publicId: string, documentType: string, file: File) => {
+    const body = new FormData();
+    body.set("file", file);
+    body.set("documentType", documentType);
+    return request(`/admissions/${publicId}/files`, { method: "POST", body });
+  },
+  downloadDocument: (publicId: string, fileId: string) =>
+    requestBlob(`/admissions/${publicId}/files/${fileId}`),
   updateAdmissionDocument: (
     publicId: string,
     documentPublicId: string,

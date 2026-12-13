@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Identity;
 using Tersivanta.Api.Features.Students.Entities;
 using Tersivanta.Api.Features.Scholarships.Entities;
 using Tersivanta.Api.Features.Faculty.Entities;
+using Tersivanta.Api.Features.Finance.Entities;
 
 namespace Tersivanta.Api.Data.Seeding;
 
@@ -32,9 +33,10 @@ public static class DemoSeeder
             await EnsureFacultyAsync(db, existingInstitutionId);
             await EnsureScholarshipProgramsAsync(db, existingInstitutionId);
             await EnsureCurriculumAsync(db, existingInstitutionId);
+            await EnsureTuitionAsync(db, existingInstitutionId);
             return;
         }
-        var institution = new Institution { Name = "Northbridge University", Type = "Private University" };
+        var institution = new Institution { Name = "Northbridge University", Type = "Private University", AllowApplicantRegistration = true, AllowSelfEnrollment = true };
         db.Institutions.Add(institution);
         await db.SaveChangesAsync();
 
@@ -54,6 +56,7 @@ public static class DemoSeeder
         await db.SaveChangesAsync();
         var offerings = subjects.Select((subject, index) => new ClassOffering
         {
+            CampusId = campus.Id,
             AcademicTermId = term.Id,
             SubjectId = subject.Id,
             SectionCode = $"BSIT-1A-{index + 1}",
@@ -94,6 +97,7 @@ public static class DemoSeeder
         await EnsureFacultyAsync(db, institution.Id);
         await EnsureScholarshipProgramsAsync(db, institution.Id);
         await EnsureCurriculumAsync(db, institution.Id);
+        await EnsureTuitionAsync(db, institution.Id);
     }
 
     private static async Task EnsureAdministratorAsync(AppDbContext db, long institutionId)
@@ -211,6 +215,14 @@ public static class DemoSeeder
         }
     }
 
+    private static async Task EnsureTuitionAsync(AppDbContext db, long institutionId)
+    {
+        var term = await db.AcademicTerms.FirstOrDefaultAsync(item => item.InstitutionId == institutionId && item.IsCurrent);
+        if (term is null || await db.TuitionFeeSchedules.AnyAsync(item => item.AcademicTermId == term.Id && item.ProgramId == null)) return;
+        db.TuitionFeeSchedules.Add(new TuitionFeeSchedule { AcademicTermId = term.Id, TuitionPerUnit = 1500, MiscellaneousFee = 2500 });
+        await db.SaveChangesAsync();
+    }
+
     private static async Task EnsureCurriculumAsync(AppDbContext db, long institutionId)
     {
         var program = await db.Programs.Where(item => item.InstitutionId == institutionId).OrderBy(item => item.Code).FirstOrDefaultAsync();
@@ -220,9 +232,14 @@ public static class DemoSeeder
             return;
         }
 
+        var version = new CurriculumVersion { ProgramId = program.Id, Label = "Demonstration curriculum", IsCurrent = true, PublishedAtUtc = DateTime.UtcNow };
+        db.CurriculumVersions.Add(version);
+        var students = await db.Students.Where(item => item.ProgramId == program.Id && item.CurriculumVersionId == null).ToListAsync();
+        foreach (var student in students) student.CurriculumVersion = version;
         db.CurriculumCourses.AddRange(subjects.Select((subject, index) => new CurriculumCourse
         {
             ProgramId = program.Id,
+            CurriculumVersion = version,
             SubjectId = subject.Id,
             YearLevel = index == 0 ? "1st year" : "2nd year",
             Semester = index == 1 ? 2 : 1,

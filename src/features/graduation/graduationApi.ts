@@ -3,7 +3,7 @@ import type {
   GraduationOverview,
   GraduationStudent,
   NstpRecord,
-} from "@/shared/api/types";
+} from "@/services/api";
 import { request } from "@/shared/api/client";
 
 export const graduationApi = {

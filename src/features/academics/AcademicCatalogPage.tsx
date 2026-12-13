@@ -23,6 +23,10 @@ type Tab =
   | "campuses";
 export default function AcademicCatalogPage() {
   const [activeTab, setActiveTab] = useState<Tab>("programs");
+  const [versionId, setVersionId] = useState("");
+  const [versionName, setVersionName] = useState("");
+  const [copyFrom, setCopyFrom] = useState("");
+  const [isCorequisite, setIsCorequisite] = useState(false);
   const [selectedProgramId, setSelectedProgramId] = useState("");
   const [selectedSubjectId, setSelectedSubjectId] = useState("");
   const [curriculumSubjectId, setCurriculumSubjectId] = useState("");
@@ -37,8 +41,14 @@ export default function AcademicCatalogPage() {
     queryFn: academicApi.academicCatalog,
   });
   const catalog = query.data;
+  const versions =
+    catalog?.curriculumVersions.filter(
+      (item) => item.programPublicId === selectedProgramId,
+    ) ?? [];
+  const version = versions.find((item) => item.publicId === versionId);
+  const canEditCourses = Boolean(version && !version.publishedAtUtc);
   const catalogMutation = useMutation({
-    mutationFn: async (action: () => Promise<unknown>) => action(),
+    mutationFn: async (action: typeof academicApi.academicCatalog) => action(),
     onSuccess: (nextCatalog) => {
       client.setQueryData(["academic-catalog"], nextCatalog);
       setActionError("");
@@ -185,11 +195,17 @@ export default function AcademicCatalogPage() {
                     className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 md:grid-cols-2 xl:grid-cols-5 dark:border-slate-700 dark:bg-slate-950/40"
                     onSubmit={async (event) => {
                       event.preventDefault();
-                      if (!selectedProgramId || !curriculumSubjectId) return;
+                      if (
+                        !selectedProgramId ||
+                        !curriculumSubjectId ||
+                        !canEditCourses
+                      )
+                        return;
                       try {
                         await catalogMutation.mutateAsync(() =>
                           academicApi.addCurriculumCourse({
                             programPublicId: selectedProgramId,
+                            curriculumVersionPublicId: versionId,
                             subjectPublicId: curriculumSubjectId,
                             yearLevel,
                             semester: Number(semester),
@@ -210,9 +226,11 @@ export default function AcademicCatalogPage() {
                       <Select
                         className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                         value={selectedProgramId}
-                        onChange={(event) =>
-                          setSelectedProgramId(event.target.value)
-                        }
+                        onChange={(event) => {
+                          setSelectedProgramId(event.target.value);
+                          setVersionId("");
+                          setCopyFrom("");
+                        }}
                       >
                         <option value="">Select program</option>
                         {catalog.programs.map((program) => (
@@ -221,6 +239,26 @@ export default function AcademicCatalogPage() {
                             value={program.publicId}
                           >
                             {program.code} · {program.name}
+                          </option>
+                        ))}
+                      </Select>
+                    </label>
+                    <label className="form-label">
+                      Curriculum version
+                      <Select
+                        className="input"
+                        value={versionId}
+                        onChange={(event) => setVersionId(event.target.value)}
+                      >
+                        <option value="">Select version</option>
+                        {versions.map((item) => (
+                          <option key={item.publicId} value={item.publicId}>
+                            {item.label}
+                            {item.isCurrent
+                              ? " (current)"
+                              : item.publishedAtUtc
+                                ? " (published)"
+                                : " (draft)"}
                           </option>
                         ))}
                       </Select>
@@ -290,13 +328,85 @@ export default function AcademicCatalogPage() {
                       </label>
                       <Button
                         className="button primary"
-                        disabled={catalogMutation.isPending}
+                        disabled={catalogMutation.isPending || !canEditCourses}
                         type="submit"
                       >
                         {catalogMutation.isPending ? "Adding…" : "Add course"}
                       </Button>
                     </div>
                   </form>
+                  {selectedProgramId && (
+                    <div className="mb-3 flex flex-wrap items-end gap-2">
+                      <label className="form-label">
+                        New version name
+                        <Input
+                          className="input"
+                          value={versionName}
+                          maxLength={80}
+                          onChange={(event) =>
+                            setVersionName(event.target.value)
+                          }
+                        />
+                      </label>
+                      <label className="form-label">
+                        Copy from
+                        <Select
+                          className="input"
+                          value={copyFrom}
+                          onChange={(event) => setCopyFrom(event.target.value)}
+                        >
+                          <option value="">Start empty</option>
+                          {versions.map((item) => (
+                            <option key={item.publicId} value={item.publicId}>
+                              {item.label}
+                            </option>
+                          ))}
+                        </Select>
+                      </label>
+                      <Button
+                        className="button secondary"
+                        disabled={
+                          !versionName.trim() || catalogMutation.isPending
+                        }
+                        onClick={() => {
+                          void catalogMutation
+                            .mutateAsync(() =>
+                              academicApi.createVersion({
+                                programPublicId: selectedProgramId,
+                                label: versionName,
+                                copyFromPublicId: copyFrom || undefined,
+                              }),
+                            )
+                            .then((updated) => {
+                              setVersionId(
+                                updated.curriculumVersions.find(
+                                  (item) =>
+                                    item.label === versionName.trim() &&
+                                    item.programPublicId === selectedProgramId,
+                                )?.publicId ?? "",
+                              );
+                              setVersionName("");
+                            })
+                            .catch(() => undefined);
+                        }}
+                      >
+                        Create draft version
+                      </Button>
+                      {version && !version.isCurrent && (
+                        <Button
+                          className="button primary"
+                          disabled={catalogMutation.isPending}
+                          onClick={() =>
+                            catalogMutation.mutate(() =>
+                              academicApi.publishVersion(version.publicId),
+                            )
+                          }
+                        >
+                          Publish for new students
+                        </Button>
+                      )}
+                    </div>
+                  )}
                   <div className="mt-5 overflow-x-auto">
                     <table>
                       <thead>
@@ -309,56 +419,64 @@ export default function AcademicCatalogPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {catalog.curriculum.map((course) => (
-                          <tr key={course.publicId}>
-                            <td>
-                              {catalog.programs.find(
-                                (program) =>
-                                  program.publicId === course.programPublicId,
-                              )?.code ?? "—"}
-                            </td>
-                            <td>
-                              <strong>{course.subjectCode}</strong>
-                              <small className="ml-2">
-                                {course.subjectTitle}
-                              </small>
-                            </td>
-                            <td>
-                              {course.yearLevel} ·{" "}
-                              {course.semester === 3
-                                ? "Summer"
-                                : `${course.semester}${course.semester === 1 ? "st" : "nd"} semester`}
-                            </td>
-                            <td>
-                              <span className="status">
-                                {course.isRequired ? "Required" : "Elective"}
-                              </span>
-                            </td>
-                            <td>
-                              <Button
-                                className="text-xs font-semibold text-rose-600"
-                                onClick={async () => {
-                                  try {
-                                    await catalogMutation.mutateAsync(() =>
-                                      academicApi.removeCurriculumCourse(
-                                        course.publicId,
-                                      ),
-                                    );
-                                  } catch (error) {
-                                    setActionError(
-                                      error instanceof Error
-                                        ? error.message
-                                        : "Unable to remove the curriculum course.",
-                                    );
-                                  }
-                                }}
-                                type="button"
-                              >
-                                Remove
-                              </Button>
-                            </td>
-                          </tr>
-                        ))}
+                        {catalog.curriculum
+                          .filter(
+                            (course) =>
+                              course.curriculumVersionPublicId ===
+                                (versionId || null) &&
+                              (!selectedProgramId ||
+                                course.programPublicId === selectedProgramId),
+                          )
+                          .map((course) => (
+                            <tr key={course.publicId}>
+                              <td>
+                                {catalog.programs.find(
+                                  (program) =>
+                                    program.publicId === course.programPublicId,
+                                )?.code ?? "—"}
+                              </td>
+                              <td>
+                                <strong>{course.subjectCode}</strong>
+                                <small className="ml-2">
+                                  {course.subjectTitle}
+                                </small>
+                              </td>
+                              <td>
+                                {course.yearLevel} ·{" "}
+                                {course.semester === 3
+                                  ? "Summer"
+                                  : `${course.semester}${course.semester === 1 ? "st" : "nd"} semester`}
+                              </td>
+                              <td>
+                                <span className="status">
+                                  {course.isRequired ? "Required" : "Elective"}
+                                </span>
+                              </td>
+                              <td>
+                                <Button
+                                  className="text-xs font-semibold text-rose-600"
+                                  onClick={async () => {
+                                    try {
+                                      await catalogMutation.mutateAsync(() =>
+                                        academicApi.removeCurriculumCourse(
+                                          course.publicId,
+                                        ),
+                                      );
+                                    } catch (error) {
+                                      setActionError(
+                                        error instanceof Error
+                                          ? error.message
+                                          : "Unable to remove the curriculum course.",
+                                      );
+                                    }
+                                  }}
+                                  type="button"
+                                >
+                                  Remove
+                                </Button>
+                              </td>
+                            </tr>
+                          ))}
                       </tbody>
                     </table>
                   </div>
@@ -376,6 +494,7 @@ export default function AcademicCatalogPage() {
                           academicApi.addSubjectPrerequisite(
                             selectedSubjectId,
                             prerequisiteSubjectId,
+                            isCorequisite,
                           ),
                         );
                         setPrerequisiteSubjectId("");
@@ -428,12 +547,25 @@ export default function AcademicCatalogPage() {
                         ))}
                       </Select>
                     </label>
+                    <label className="form-label">
+                      Requirement type
+                      <Select
+                        className="input"
+                        value={isCorequisite ? "corequisite" : "prerequisite"}
+                        onChange={(event) =>
+                          setIsCorequisite(event.target.value === "corequisite")
+                        }
+                      >
+                        <option value="prerequisite">Prerequisite</option>
+                        <option value="corequisite">Corequisite</option>
+                      </Select>
+                    </label>
                     <Button
                       className="button primary self-end"
                       disabled={catalogMutation.isPending}
                       type="submit"
                     >
-                      Add prerequisite
+                      Add requirement
                     </Button>
                   </form>
                   <div className="mt-5 overflow-x-auto">
@@ -451,7 +583,12 @@ export default function AcademicCatalogPage() {
                             <td>
                               <strong>{prerequisite.subjectCode}</strong>
                             </td>
-                            <td>{prerequisite.prerequisiteSubjectCode}</td>
+                            <td>
+                              {prerequisite.prerequisiteSubjectCode} ·{" "}
+                              {prerequisite.isCorequisite
+                                ? "Corequisite"
+                                : "Prerequisite"}
+                            </td>
                             <td>
                               <Button
                                 className="text-xs font-semibold text-rose-600"

@@ -7,6 +7,11 @@ public sealed class User
     public long Id { get; set; }
     public Guid PublicId { get; set; } = Guid.NewGuid();
     public long InstitutionId { get; set; }
+    public long? CampusId { get; set; }
+    public Campus? Campus { get; set; }
+    public long? DepartmentId { get; set; }
+    public Department? Department { get; set; }
+    public string? ClearanceOffice { get; set; }
     public required string Email { get; set; }
     public required string DisplayName { get; set; }
     public required string Role { get; set; }

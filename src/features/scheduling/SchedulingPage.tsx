@@ -1,7 +1,9 @@
+import SchedulingSetup from "@/features/scheduling/SchedulingSetup";
+import { getAuthenticatedUser } from "@/shared/api/client";
 import { useState } from "react";
 import { CalendarDays, Check, Clock3, MapPin, UserRound } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ScheduledOffering } from "@/shared/api/types";
+import type { ScheduledOffering } from "@/services/api";
 import { schedulingApi } from "@/features/scheduling/schedulingApi";
 import { ErrorBanner, LoadingBlock } from "@/shared/components/AsyncState";
 import { Button, Input } from "@/shared/components/FormControls";
@@ -17,6 +19,9 @@ function displayTime(value: string | null) {
 }
 export default function SchedulingPage() {
   const client = useQueryClient();
+  const canManage = ["admin", "registrar", "scheduler"].includes(
+    getAuthenticatedUser()?.role ?? "",
+  );
   const query = useQuery({
     queryKey: ["scheduling-offerings"],
     queryFn: schedulingApi.schedulingOfferings,
@@ -59,7 +64,7 @@ export default function SchedulingPage() {
         endTime: `${form.endTime}:00`,
       });
       await client.invalidateQueries({ queryKey: ["scheduling-offerings"] });
-      setSuccess("Schedule saved and conflict checks passed.");
+      setSuccess("Schedule saved.");
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "The schedule could not be saved.",
@@ -83,6 +88,7 @@ export default function SchedulingPage() {
           )
         }
       />
+      {canManage && <SchedulingSetup />}
       {query.isError ? (
         <ErrorBanner
           title="Scheduling data is unavailable."
@@ -138,7 +144,7 @@ export default function SchedulingPage() {
                         className={
                           selectedId === offering.publicId ? "selected-row" : ""
                         }
-                        onClick={() => edit(offering)}
+                        onClick={canManage ? () => edit(offering) : undefined}
                       >
                         <td>
                           <strong>{offering.subjectCode}</strong>
@@ -174,9 +180,10 @@ export default function SchedulingPage() {
                         <td>
                           <Button
                             className="row-action"
+                            hidden={!canManage}
                             onClick={(event) => {
                               event.stopPropagation();
-                              edit(offering);
+                              if (canManage) edit(offering);
                             }}
                           >
                             Edit

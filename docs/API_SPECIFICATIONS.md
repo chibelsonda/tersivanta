@@ -86,3 +86,39 @@ Implemented foundation endpoints:
 | POST | `/api/v1/administration/security/mfa-policy` | admin-only institution mandatory-MFA policy update guarded by active-user enrollment readiness |
 
 All workflow transitions use explicit commands with server-side validation and authorization boundaries. Admission decisions are persisted as history rows; enrollment confirmation reserves seats in a transaction; authenticated mutations create institution-scoped audit events; payment webhooks require the configured `TERSIVANTA_PAYMENT_WEBHOOK_KEY`; tuition scholarship allocations create idempotent ledger credits. Password-reset and verification tokens are hashed at rest, single-use and time-limited; TOTP secrets are protected with ASP.NET Core Data Protection; production CORS requires `TERSIVANTA_ALLOWED_ORIGINS`; rate limiting returns `429` with the shared envelope. Production identity email delivery posts the selected template, recipient, expiry and action link to `TERSIVANTA_EMAIL_WEBHOOK_URL` using `TERSIVANTA_EMAIL_API_KEY`, with `TERSIVANTA_WEB_APP_URL` as the link origin.
+
+## Implementation-guide follow-up endpoints
+
+Collections and commands below use the existing authentication and response
+conventions. CSV, Excel, and private file downloads return the appropriate
+binary media type.
+
+| Method | Resource | Operation |
+| --- | --- | --- |
+| GET | `/api/v1/dashboard?campusPublicId=&termPublicId=` | Query role-scoped dashboard aggregates |
+| GET, POST | `/api/v1/students` | Filter, sort and paginate student records or create one |
+| GET | `/api/v1/students/export.csv` | Export the scoped directory with the same filters |
+| GET | `/api/v1/students/{id}/academic-history` | Read transfer and credit history |
+| POST | `/api/v1/students/{id}/transfer` | Transfer a student and preserve the prior assignment |
+| POST | `/api/v1/students/{id}/credits` | Credit an equivalent subject |
+| POST | `/api/v1/academics/catalog/curriculum/versions` | Create a draft version. Versions are listed in the catalog response |
+| POST | `/api/v1/academics/catalog/curriculum/versions/{id}/publish` | Make a version current for new assignments |
+| POST | `/api/v1/enrollments/{id}/assessment-preview` | Quote the selected offering IDs from saved rates |
+| GET, PUT, DELETE | `/api/v1/enrollments/{id}/waitlist` | Read the waitlist and use the offering ID suffix to join or leave |
+| GET, POST | `/api/v1/enrollments/{id}/amendments` | Read or record authorized registration changes |
+| POST | `/api/v1/enrollments/{id}/cancel` | Cancel and release applicable seats |
+| GET, PUT | `/api/v1/finance/terms/{id}/tuition` | Read or configure a tuition schedule |
+| PUT | `/api/v1/finance/assessments/{id}/installments` | Save a payment schedule |
+| POST | `/api/v1/finance/payments/{id}/refund` or `/reverse` | Append a correction to a posted payment |
+| GET | `/api/v1/payment-receipts/{id}` | Read a scoped payment acknowledgment |
+| POST | `/api/v1/auth/registration/applicant` | Create an applicant account where registration is enabled |
+| GET | `/api/v1/portals/student` or `/applicant` | Read the signed-in account's portal |
+| GET, POST | `/api/v1/portals/applicant/applications` | Submit an application with POST. Read own details with GET and an application ID suffix |
+| POST | `/api/v1/admissions/{id}/files` | Upload an authorized admission file |
+| GET | `/api/v1/admissions/{id}/files/{fileId}` | Download an authorized admission file |
+| GET | `/api/v1/reports/datasets/{kind}` | Page a filtered report |
+| GET | `/api/v1/reports/datasets/{kind}/export?format=csv` | Export the same dataset to CSV or XLSX |
+| POST | `/api/v1/imports/{dataset}/preview` or `/commit` | Validate or atomically import a CSV or Excel application file |
+| GET | `/api/v1/imports/history` | Read institution import history |
+| GET | `/api/v1/notifications` | Read the account's workflow inbox |
+| PUT | `/api/v1/administration/users/{id}/scope` | Set the campus, department, and clearance office scope |

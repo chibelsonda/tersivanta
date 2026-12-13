@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowLeft, ArrowRight, Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { useState } from "react";
@@ -22,6 +23,7 @@ type LoginValues = z.infer<typeof loginSchema>;
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const client = useQueryClient();
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState("");
   const {
@@ -37,8 +39,14 @@ export default function LoginPage() {
         values.password,
         values.mfaCode,
       );
+      client.clear();
       storeAuthSession(session);
-      navigate("/app", { replace: true });
+      navigate(
+        ["student", "applicant"].includes(session.user.role)
+          ? "/app/portal"
+          : "/app",
+        { replace: true },
+      );
     } catch (error) {
       setServerError(
         error instanceof Error ? error.message : "Unable to sign in.",
@@ -149,6 +157,12 @@ export default function LoginPage() {
               the Tersivanta API.
             </span>
           </div>
+          <Link
+            className="block pt-3 text-sm text-indigo-600 dark:text-indigo-400"
+            to="/auth/register-applicant"
+          >
+            Create an applicant account
+          </Link>
         </div>
         <footer>
           <span>© 2026 Tersivanta</span>

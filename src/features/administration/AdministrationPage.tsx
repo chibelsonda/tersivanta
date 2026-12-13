@@ -1,7 +1,9 @@
+import InstitutionImports from "@/features/administration/InstitutionImports";
+import InstitutionConfiguration from "@/features/administration/InstitutionConfiguration";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ClipboardCheck, ShieldCheck, UserCog } from "lucide-react";
 import { useState } from "react";
-import type { AdministrationOverview } from "@/shared/api/types";
+import type { AdministrationOverview } from "@/services/api";
 import { administrationApi } from "@/features/administration/administrationApi";
 import { authApi } from "@/features/auth/authApi";
 import {
@@ -120,6 +122,8 @@ export default function AdministrationPage() {
           </span>
         }
       />
+      <InstitutionConfiguration access={query.data} />
+      <InstitutionImports />
       {error && (
         <ErrorBanner
           title="Administration data is unavailable."

@@ -20,6 +20,9 @@ public sealed class ScholarshipApplication : EntityBase
 {
     public long StudentId { get; set; }
     public long ScholarshipProgramId { get; set; }
+    public long? PolicyVersionId { get; set; }
+    public ScholarshipPolicyVersion? PolicyVersion { get; set; }
+    public bool IsRenewal { get; set; }
     public long AcademicTermId { get; set; }
     public string Status { get; set; } = "Submitted";
     public string Notes { get; set; } = "";
@@ -59,4 +62,17 @@ public sealed class ScholarshipAllocation : EntityBase
     public ScholarshipAward? ScholarshipAward { get; set; }
     public Student? Student { get; set; }
     public AcademicTerm? AcademicTerm { get; set; }
+}
+
+public sealed class ScholarshipPolicyVersion : EntityBase
+{
+    public long ScholarshipProgramId { get; set; }
+    public int Version { get; set; }
+    public decimal MaximumAward { get; set; }
+    public bool AllowStacking { get; set; }
+    public bool CoversTuition { get; set; }
+    public bool CoversStipend { get; set; }
+    public bool AllowRenewal { get; set; }
+    public decimal? QualifyingGrade { get; set; }
+    public ScholarshipProgram? ScholarshipProgram { get; set; }
 }

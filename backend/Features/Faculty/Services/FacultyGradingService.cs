@@ -1,13 +1,15 @@
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Tersivanta.Api.Data;
+using Tersivanta.Api.Features.Notifications.Services;
+using Tersivanta.Api.Features.Academic.Entities;
 using Tersivanta.Api.Features.Faculty.Entities;
 using Tersivanta.Api.Features.Faculty.Requests;
 using Tersivanta.Api.Features.Faculty.Responses;
 
 namespace Tersivanta.Api.Features.Faculty.Services;
 
-public sealed class FacultyGradingService(AppDbContext db)
+public sealed class FacultyGradingService(AppDbContext db, NotificationService notifications)
 {
     public async Task<GradingOverviewResponse> GetOverviewAsync(ClaimsPrincipal user, CancellationToken cancellationToken)
     {
@@ -21,9 +23,13 @@ public sealed class FacultyGradingService(AppDbContext db)
             return new(null, [], [], []);
         }
 
+        var accessibleOfferings = AccessibleOfferings(user, institutionId);
+        var accessibleOfferingIds = accessibleOfferings.Where(item => item.AcademicTermId == term.Id).Select(item => item.Id);
+        var facultyOnly = user.IsInRole("faculty");
         var facultyMembers = await db.FacultyMembers
             .AsNoTracking()
-            .Where(item => item.InstitutionId == institutionId && item.Status == "Active")
+            .Where(item => item.InstitutionId == institutionId && item.Status == "Active"
+                && (!facultyOnly || item.Assignments.Any(assignment => accessibleOfferingIds.Contains(assignment.ClassOfferingId))))
             .OrderBy(item => item.LastName)
             .ThenBy(item => item.FirstName)
             .ToListAsync(cancellationToken);
@@ -40,7 +46,7 @@ public sealed class FacultyGradingService(AppDbContext db)
             item.Department,
             workloadAssignments.Where(assignment => assignment.FacultyMemberId == item.Id).Sum(assignment => assignment.ClassOffering?.Subject?.Units ?? 0),
             item.WorkloadLimitUnits)).ToList();
-        var offerings = await db.ClassOfferings
+        var offerings = await accessibleOfferings
             .AsNoTracking()
             .Where(item => item.AcademicTermId == term.Id)
             .Include(item => item.Subject)
@@ -50,17 +56,17 @@ public sealed class FacultyGradingService(AppDbContext db)
             .ToListAsync(cancellationToken);
         var enrollmentItems = await db.EnrollmentItems
             .AsNoTracking()
-            .Where(item => item.ClassOffering!.AcademicTermId == term.Id && item.Enrollment!.Status == "Confirmed")
+            .Where(item => accessibleOfferingIds.Contains(item.ClassOfferingId) && item.Enrollment!.Status == "Confirmed")
             .Include(item => item.Enrollment)
                 .ThenInclude(item => item!.Student)
             .ToListAsync(cancellationToken);
         var gradeRecords = await db.GradeRecords
             .AsNoTracking()
-            .Where(item => item.ClassOffering!.AcademicTermId == term.Id)
+            .Where(item => accessibleOfferingIds.Contains(item.ClassOfferingId))
             .ToListAsync(cancellationToken);
         var corrections = await db.GradeCorrections
             .AsNoTracking()
-            .Where(item => item.GradeRecord!.ClassOffering!.AcademicTermId == term.Id && item.GradeRecord.ClassOffering.AcademicTerm!.InstitutionId == institutionId)
+            .Where(item => accessibleOfferingIds.Contains(item.GradeRecord!.ClassOfferingId))
             .Include(item => item.GradeRecord).ThenInclude(item => item!.ClassOffering).ThenInclude(item => item!.Subject)
             .Include(item => item.GradeRecord).ThenInclude(item => item!.Student)
             .OrderByDescending(item => item.RequestedAtUtc)
@@ -151,6 +157,7 @@ public sealed class FacultyGradingService(AppDbContext db)
     public async Task<GradeRecordResponse> SaveGradeAsync(ClaimsPrincipal user, Guid offeringPublicId, Guid studentPublicId, UpdateGradeRequest request, CancellationToken cancellationToken)
     {
         var institutionId = RequireInstitutionId(user);
+        var accessibleOfferingIds = AccessibleOfferings(user, institutionId).Select(item => item.Id);
         var enrollmentItem = await db.EnrollmentItems
             .Include(item => item.Enrollment)
                 .ThenInclude(item => item!.Student)
@@ -159,8 +166,9 @@ public sealed class FacultyGradingService(AppDbContext db)
             .SingleOrDefaultAsync(item => item.ClassOffering!.PublicId == offeringPublicId
                 && item.Enrollment!.Status == "Confirmed"
                 && item.Enrollment.Student!.PublicId == studentPublicId
-                && item.ClassOffering.AcademicTerm!.InstitutionId == institutionId, cancellationToken)
+                && accessibleOfferingIds.Contains(item.ClassOfferingId), cancellationToken)
             ?? throw new KeyNotFoundException("The confirmed enrollment item was not found in the authorized scope.");
+        await EnsureGradeRangeAsync(institutionId, request.Grade, cancellationToken);
         var record = await db.GradeRecords.SingleOrDefaultAsync(item => item.EnrollmentItemId == enrollmentItem.Id, cancellationToken);
         if (record is not null && (record.Status is "Approved" or "Published"))
         {
@@ -193,11 +201,13 @@ public sealed class FacultyGradingService(AppDbContext db)
         var institutionId = RequireInstitutionId(user);
         var requesterId = await GetUserIdAsync(user, institutionId, cancellationToken)
             ?? throw new UnauthorizedAccessException("The session user was not found in the institution scope.");
+        var accessibleOfferingIds = AccessibleOfferings(user, institutionId).Select(item => item.Id);
         var record = await db.GradeRecords
             .Include(item => item.ClassOffering).ThenInclude(item => item!.Subject)
             .Include(item => item.Student)
-            .SingleOrDefaultAsync(item => item.ClassOffering!.PublicId == offeringPublicId && item.Student!.PublicId == studentPublicId && item.ClassOffering.AcademicTerm!.InstitutionId == institutionId, cancellationToken)
+            .SingleOrDefaultAsync(item => item.ClassOffering!.PublicId == offeringPublicId && item.Student!.PublicId == studentPublicId && accessibleOfferingIds.Contains(item.ClassOfferingId), cancellationToken)
             ?? throw new KeyNotFoundException("The published grade was not found in the authorized scope.");
+        await EnsureGradeRangeAsync(institutionId, request.ProposedGrade, cancellationToken);
         if (record.Status != "Published" || !record.Grade.HasValue)
         {
             throw new InvalidOperationException("Only a published grade can receive a correction request.");
@@ -262,7 +272,7 @@ public sealed class FacultyGradingService(AppDbContext db)
     private async Task<GradingActionResponse> TransitionAsync(ClaimsPrincipal user, Guid offeringPublicId, string targetStatus, CancellationToken cancellationToken)
     {
         var institutionId = RequireInstitutionId(user);
-        var offering = await db.ClassOfferings
+        var offering = await AccessibleOfferings(user, institutionId)
             .AsNoTracking()
             .Include(item => item.AcademicTerm)
             .SingleOrDefaultAsync(item => item.PublicId == offeringPublicId && item.AcademicTerm!.InstitutionId == institutionId, cancellationToken)
@@ -304,7 +314,12 @@ public sealed class FacultyGradingService(AppDbContext db)
             record.Status = targetStatus;
             if (targetStatus == "Submitted") record.SubmittedAtUtc = now;
             if (targetStatus == "Approved") record.ApprovedAtUtc = now;
-            if (targetStatus == "Published") record.PublishedAtUtc = now;
+            if (targetStatus == "Published")
+            {
+                record.PublishedAtUtc = now;
+                await notifications.QueueForStudentAsync(record.StudentId, $"grades:{offering.PublicId}", "Grades published",
+                    "A grade was published to your student portal.", cancellationToken);
+            }
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -338,6 +353,27 @@ public sealed class FacultyGradingService(AppDbContext db)
         Guid.TryParse(user.FindFirstValue("sub"), out var publicId)
             ? await db.Users.Where(item => item.PublicId == publicId && item.InstitutionId == institutionId).Select(item => (long?)item.Id).SingleOrDefaultAsync(cancellationToken)
             : null;
+
+    private async Task EnsureGradeRangeAsync(long institutionId, decimal grade, CancellationToken cancellationToken)
+    {
+        var scale = await db.Institutions.Where(item => item.Id == institutionId)
+            .Select(item => new { item.GradeMinimum, item.GradeMaximum }).SingleAsync(cancellationToken);
+        if (grade < scale.GradeMinimum || grade > scale.GradeMaximum)
+            throw new InvalidOperationException($"Grades must be between {scale.GradeMinimum} and {scale.GradeMaximum}.");
+    }
+
+    private IQueryable<ClassOffering> AccessibleOfferings(ClaimsPrincipal user, long institutionId)
+    {
+        var offerings = db.ClassOfferings.Where(offering => offering.AcademicTerm!.InstitutionId == institutionId);
+        if (!user.IsInRole("faculty")) return offerings;
+
+        Guid.TryParse(user.FindFirstValue("sub"), out var userPublicId);
+        var email = db.Users.Where(account => account.PublicId == userPublicId && account.InstitutionId == institutionId && account.IsActive)
+            .Select(account => account.Email);
+        return offerings.Where(offering => offering.FacultyAssignments.Any(assignment =>
+            assignment.FacultyMember!.InstitutionId == institutionId && assignment.FacultyMember.Status == "Active"
+            && email.Contains(assignment.FacultyMember.Email.ToLower())));
+    }
 
     private static long RequireInstitutionId(ClaimsPrincipal user) => long.TryParse(user.FindFirstValue("institution_id"), out var institutionId)
         ? institutionId

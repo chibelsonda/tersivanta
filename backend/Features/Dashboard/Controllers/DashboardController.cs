@@ -11,5 +11,6 @@ public sealed class DashboardController(DashboardService service) : BaseApiContr
 {
     [HttpGet]
     [ProducesResponseType<ApiResponse<DashboardSummaryResponse>>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> Get(CancellationToken cancellationToken) => OkResponse(await service.GetAsync(User, cancellationToken));
+    public async Task<IActionResult> Get([FromQuery] Guid? campusPublicId, [FromQuery] Guid? termPublicId, CancellationToken cancellationToken) =>
+        OkResponse(await service.GetAsync(User, campusPublicId, termPublicId, cancellationToken));
 }

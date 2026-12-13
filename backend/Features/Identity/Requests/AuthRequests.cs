@@ -66,3 +66,18 @@ public sealed class MfaCodeRequestValidator : AbstractValidator<MfaCodeRequest>
 {
     public MfaCodeRequestValidator() => RuleFor(request => request.Code).NotEmpty().Matches("^\\d{6}$");
 }
+
+public sealed record RegisterApplicantRequest(Guid InstitutionPublicId, string FirstName, string LastName, string Email, string Password, string? Phone);
+
+public sealed class RegisterApplicantRequestValidator : AbstractValidator<RegisterApplicantRequest>
+{
+    public RegisterApplicantRequestValidator()
+    {
+        RuleFor(request => request.InstitutionPublicId).NotEmpty();
+        RuleFor(request => request.FirstName).NotEmpty().MaximumLength(100);
+        RuleFor(request => request.LastName).NotEmpty().MaximumLength(100);
+        RuleFor(request => request.Email).NotEmpty().EmailAddress().MaximumLength(254);
+        RuleFor(request => request.Password).NotEmpty().MinimumLength(12).MaximumLength(128);
+        RuleFor(request => request.Phone).MaximumLength(30);
+    }
+}

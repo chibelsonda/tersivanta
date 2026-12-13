@@ -1,13 +1,15 @@
 using System.Security.Claims;
+using Tersivanta.Api.Common.Security;
 using Microsoft.EntityFrameworkCore;
 using Tersivanta.Api.Data;
+using Tersivanta.Api.Features.Notifications.Services;
 using Tersivanta.Api.Features.Services.Entities;
 using Tersivanta.Api.Features.Services.Requests;
 using Tersivanta.Api.Features.Services.Responses;
 
 namespace Tersivanta.Api.Features.Services.Services;
 
-public sealed class ServiceDeskService(AppDbContext db)
+public sealed class ServiceDeskService(AppDbContext db, NotificationService notifications)
 {
     public async Task<ServiceOverviewResponse> GetOverviewAsync(ClaimsPrincipal user, CancellationToken cancellationToken)
     {
@@ -77,6 +79,9 @@ public sealed class ServiceDeskService(AppDbContext db)
     public async Task<ClearanceResponse> CreateClearanceAsync(ClaimsPrincipal user, CreateClearanceRequest request, CancellationToken cancellationToken)
     {
         var institutionId = RequireInstitutionId(user);
+        var office = user.FindFirstValue(InstitutionAccess.ClearanceOfficeClaim);
+        if (office is not null && !office.Equals(request.Office.Trim(), StringComparison.Ordinal))
+            throw new InvalidOperationException("The requested office is outside your clearance scope.");
         var term = await db.AcademicTerms.SingleOrDefaultAsync(item => item.InstitutionId == institutionId && item.IsCurrent, cancellationToken)
             ?? throw new InvalidOperationException("There is no current academic term for this institution.");
         var student = await FindStudentAsync(request.StudentPublicId, institutionId, cancellationToken);
@@ -103,6 +108,8 @@ public sealed class ServiceDeskService(AppDbContext db)
 
     public async Task<ClearanceResponse> ClearAsync(ClaimsPrincipal user, Guid publicId, ClearClearanceRequest request, CancellationToken cancellationToken)
     {
+        if (user.IsInRole("student_services") && string.IsNullOrWhiteSpace(user.FindFirstValue(InstitutionAccess.ClearanceOfficeClaim)))
+            throw new InvalidOperationException("An assigned clearance office is required to approve clearances.");
         var institutionId = RequireInstitutionId(user);
         var entity = await db.Clearances.Include(item => item.Student).Include(item => item.AcademicTerm)
             .SingleOrDefaultAsync(item => item.PublicId == publicId && item.InstitutionId == institutionId, cancellationToken)
@@ -112,6 +119,8 @@ public sealed class ServiceDeskService(AppDbContext db)
             entity.Status = "Cleared";
             entity.Notes = string.IsNullOrWhiteSpace(request.Notes) ? entity.Notes : request.Notes.Trim();
             entity.ClearedAtUtc = DateTime.UtcNow;
+            await notifications.QueueForStudentAsync(entity.StudentId, $"clearance:{entity.PublicId}:Cleared",
+                "Clearance updated", "An office cleared one of your requirements.", cancellationToken);
             entity.ClearedByUserId = await GetUserIdAsync(user, institutionId, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
         }

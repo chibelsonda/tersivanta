@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Tersivanta.Api.Data;
+using Tersivanta.Api.Common.Api;
 using Tersivanta.Api.Features.Reports.Responses;
 
 namespace Tersivanta.Api.Features.Reports.Services;
@@ -26,13 +27,17 @@ public sealed class ReportService(AppDbContext db)
         var confirmedEnrollments = await db.Enrollments.CountAsync(enrollment => enrollment.AcademicTermId == selectedTerm.Id && enrollment.Status == "Confirmed" && enrollment.Student!.Program!.InstitutionId == institutionId, cancellationToken);
         var enrollmentRows = await db.Enrollments.AsNoTracking()
             .Where(enrollment => enrollment.AcademicTermId == selectedTerm.Id && enrollment.Status == "Confirmed" && enrollment.Student!.Program!.InstitutionId == institutionId)
-            .Select(enrollment => new { Program = enrollment.Student!.Program!.Code, enrollment.TotalUnits })
+            .GroupBy(enrollment => enrollment.Student!.Program!.Code)
+            .OrderByDescending(group => group.Count())
+            .ThenBy(group => group.Key)
+            .Select(group => new ReportBreakdownResponse(group.Key, group.Count(), group.Sum(row => row.TotalUnits)))
             .ToListAsync(cancellationToken);
         var admissionStatuses = await db.AdmissionApplications.AsNoTracking()
             .Where(application => application.Program!.InstitutionId == institutionId)
             .GroupBy(application => application.Status)
+            .OrderByDescending(group => group.Count())
+            .ThenBy(group => group.Key)
             .Select(group => new ReportStatusResponse(group.Key, group.Count()))
-            .OrderByDescending(item => item.Count)
             .ToListAsync(cancellationToken);
         var assessed = await db.Assessments.AsNoTracking()
             .Where(assessment => assessment.AcademicTermId == selectedTerm.Id && assessment.Student!.Program!.InstitutionId == institutionId)
@@ -53,11 +58,7 @@ public sealed class ReportService(AppDbContext db)
                 new("paid", "Paid", decimal.Round(paid, 2), "currency"),
                 new("outstanding", "Outstanding", decimal.Round(Math.Max(0, assessed - paid), 2), "currency"),
             ],
-            enrollmentRows
-                .GroupBy(row => row.Program)
-                .Select(group => new ReportBreakdownResponse(group.Key, group.Count(), group.Sum(row => row.TotalUnits)))
-                .OrderByDescending(item => item.Count)
-                .ToArray(),
+            enrollmentRows,
             admissionStatuses,
             publishedGrades,
             totalGrades);
@@ -85,17 +86,16 @@ public sealed class ReportService(AppDbContext db)
         foreach (var row in rows)
         {
             csv.AppendLine(string.Join(',',
-                Escape(row.StudentNumber),
-                Escape(row.StudentName),
-                Escape(row.Program),
-                Escape(row.Status),
+                Csv.Escape(row.StudentNumber),
+                Csv.Escape(row.StudentName),
+                Csv.Escape(row.Program),
+                Csv.Escape(row.Status),
                 row.TotalUnits.ToString("0.##", CultureInfo.InvariantCulture)));
         }
 
         return Encoding.UTF8.GetBytes(csv.ToString());
     }
 
-    private static string Escape(string value) => $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 
     private static long RequireInstitutionId(ClaimsPrincipal user) => long.TryParse(user.FindFirstValue("institution_id"), out var institutionId)
         ? institutionId

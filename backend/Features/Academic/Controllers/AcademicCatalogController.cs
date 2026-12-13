@@ -16,6 +16,17 @@ public sealed class AcademicCatalogController(AcademicCatalogService service) : 
     [ProducesResponseType<ApiResponse<AcademicCatalogResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(CancellationToken cancellationToken) => OkResponse(await service.GetAsync(User, cancellationToken));
 
+    [Authorize(Roles = "admin,registrar"), HttpPost("curriculum/versions")]
+    public async Task<IActionResult> CreateVersion(CreateCurriculumVersionRequest request, IValidator<CreateCurriculumVersionRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return CreatedResponse(await service.CreateVersionAsync(User, request, cancellationToken));
+    }
+
+    [Authorize(Roles = "admin,registrar"), HttpPost("curriculum/versions/{publicId:guid}/publish")]
+    public async Task<IActionResult> PublishVersion(Guid publicId, CancellationToken cancellationToken) =>
+        OkResponse(await service.PublishVersionAsync(User, publicId, cancellationToken));
+
     [Authorize(Roles = "admin,registrar"), HttpPost("curriculum")]
     [ProducesResponseType<ApiResponse<AcademicCatalogResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> AddCurriculumCourse(AddCurriculumCourseRequest request, IValidator<AddCurriculumCourseRequest> validator, CancellationToken cancellationToken)

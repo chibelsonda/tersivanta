@@ -3486,3 +3486,25 @@ html.dark .template-shell,
     font-size: 10px;
   }
 }
+
+@media print {
+  body:has(#registration-print) .sidebar,
+  body:has(#registration-print) .topbar,
+  body:has(#registration-print) .workspace-footer,
+  body:has(#dataset-print) .sidebar,
+  body:has(#dataset-print) .topbar,
+  body:has(#dataset-print) .workspace-footer,
+  body:has(#dataset-print) .page-wrap > :not(:has(#dataset-print)),
+  body:has(#dataset-print) .page-wrap > div > :not(#dataset-print) {
+    display: none;
+  }
+
+  body:has(#registration-print) .app-shell {
+    display: block;
+  }
+
+  #registration-print {
+    color: #111;
+    background: #fff;
+  }
+}

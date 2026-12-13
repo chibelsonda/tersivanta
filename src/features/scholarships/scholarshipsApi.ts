@@ -1,10 +1,30 @@
 import type {
   ScholarshipApplication,
   ScholarshipOverview,
-} from "@/shared/api/types";
+  ScholarshipPolicy,
+  PortalOption,
+} from "@/services/api";
 import { request } from "@/shared/api/client";
 
 export const scholarshipsApi = {
+  candidates: (signal: AbortSignal) =>
+    request<PortalOption[]>("/scholarships/candidates", { signal }),
+  policies: (program: string, signal: AbortSignal) =>
+    request<ScholarshipPolicy[]>(`/scholarships/programs/${program}/policies`, {
+      signal,
+    }),
+  savePolicy: (
+    payload: Omit<ScholarshipPolicy, "publicId" | "version"> & {
+      programPublicId: string | null;
+      code: string;
+      name: string;
+      description: string;
+    },
+  ) =>
+    request<ScholarshipPolicy>("/scholarships/policies", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   scholarshipOverview: () =>
     request<ScholarshipOverview>("/scholarships/overview"),
   createScholarshipApplication: (payload: {
@@ -12,6 +32,7 @@ export const scholarshipsApi = {
     scholarshipProgramPublicId: string;
     academicTermPublicId: string;
     notes?: string;
+    isRenewal?: boolean;
   }) =>
     request<ScholarshipApplication>("/scholarships/applications", {
       method: "POST",

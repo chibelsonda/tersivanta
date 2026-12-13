@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Tersivanta.Api.Data;
+using Tersivanta.Api.Features.Admissions.Entities;
 using Tersivanta.Api.Features.Identity.Entities;
 using Tersivanta.Api.Features.Identity.Exceptions;
 using Tersivanta.Api.Features.Identity.Requests;
@@ -30,6 +31,45 @@ public sealed class AuthService(
     private const string PasswordResetPurpose = "password-reset";
     private const string EmailVerificationPurpose = "email-verification";
 
+    public Task<List<RegistrationInstitutionResponse>> GetRegistrationInstitutionsAsync(CancellationToken cancellationToken) =>
+        db.Institutions.AsNoTracking().Where(item => item.AllowApplicantRegistration).OrderBy(item => item.Name)
+            .Select(item => new RegistrationInstitutionResponse(item.PublicId, item.Name)).Take(100).ToListAsync(cancellationToken);
+
+    public async Task<IdentityActionResponse> RegisterApplicantAsync(RegisterApplicantRequest request, CancellationToken cancellationToken)
+    {
+        var institution = await db.Institutions.SingleOrDefaultAsync(item => item.PublicId == request.InstitutionPublicId
+            && item.AllowApplicantRegistration, cancellationToken)
+            ?? throw new KeyNotFoundException("Applicant registration is unavailable for the selected institution.");
+        var email = NormalizeEmail(request.Email);
+        const string message = "If the address is eligible for registration, sign in after verifying your email. Use the verification page to request a new link.";
+        if (await db.Users.AnyAsync(item => item.Email == email, cancellationToken))
+            return new(message);
+
+        var applicant = await db.Applicants.SingleOrDefaultAsync(item => item.InstitutionId == institution.Id && item.Email == email, cancellationToken);
+        var user = new User
+        {
+            InstitutionId = institution.Id,
+            Email = email,
+            DisplayName = request.FirstName.Trim() + " " + request.LastName.Trim(),
+            Role = "applicant",
+            PasswordHash = "",
+        };
+        user.PasswordHash = new PasswordHasher<User>().HashPassword(user, request.Password);
+        applicant ??= new Applicant
+        {
+            InstitutionId = institution.Id,
+            FirstName = request.FirstName.Trim(),
+            LastName = request.LastName.Trim(),
+            Email = email,
+            Phone = request.Phone?.Trim() ?? ""
+        };
+        applicant.Account = user;
+        if (applicant.Id == 0) db.Applicants.Add(applicant);
+        await db.SaveChangesAsync(cancellationToken);
+        var verification = await ResendEmailVerificationAsync(new(email), cancellationToken);
+        return verification with { Message = message };
+    }
+
     public async Task<LoginResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken)
     {
         var user = await db.Users.Include(item => item.Institution).SingleOrDefaultAsync(item => item.Email == request.Email.Trim().ToLowerInvariant() && item.IsActive, cancellationToken);
@@ -39,7 +79,10 @@ public sealed class AuthService(
             throw new UnauthorizedAccessException("The email or password is incorrect.");
         }
 
-        if ((user.MfaEnabled || user.Institution?.RequireMfa == true) && (string.IsNullOrWhiteSpace(request.MfaCode) || !IsValidTotp(user, request.MfaCode)))
+        if (user.Role == "applicant" && user.EmailVerifiedAtUtc is null)
+            throw new InvalidOperationException("Verify your email address before signing in.");
+
+        if ((user.MfaEnabled || (user.Role != "applicant" && user.Institution?.RequireMfa == true)) && (string.IsNullOrWhiteSpace(request.MfaCode) || !IsValidTotp(user, request.MfaCode)))
         {
             throw new MfaRequiredException("A valid authenticator code is required to sign in.");
         }
@@ -51,7 +94,7 @@ public sealed class AuthService(
     {
         var tokenHash = HashToken(request.RefreshToken);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-        var session = await db.RefreshSessions.Include(item => item.User)
+        var session = await db.RefreshSessions.Include(item => item.User).ThenInclude(item => item!.Institution)
             .SingleOrDefaultAsync(item => item.TokenHash == tokenHash, cancellationToken);
         if (session is null || session.RevokedAtUtc.HasValue || session.ExpiresAtUtc <= DateTime.UtcNow || session.User is null || !session.User.IsActive)
         {
@@ -198,19 +241,20 @@ public sealed class AuthService(
         var accessExpiresAt = now.Add(AccessTokenLifetime);
         var refreshExpiresAt = now.Add(RefreshTokenLifetime);
         var refreshToken = CreateToken();
-        db.RefreshSessions.Add(new RefreshSession
+        var session = new RefreshSession
         {
             UserId = user.Id,
             TokenHash = HashToken(refreshToken),
             ExpiresAtUtc = refreshExpiresAt,
-        });
+        };
+        db.RefreshSessions.Add(session);
         await db.SaveChangesAsync(cancellationToken);
         return new(
-            CreateAccessToken(user, accessExpiresAt),
+            CreateAccessToken(user, session.PublicId, accessExpiresAt),
             refreshToken,
             accessExpiresAt,
             refreshExpiresAt,
-            new AuthenticatedUserResponse(user.PublicId, user.DisplayName, user.Email, user.Role));
+            new AuthenticatedUserResponse(user.PublicId, user.DisplayName, user.Email, user.Role, user.Institution?.Name));
     }
 
     private async Task<(string Token, DateTime ExpiresAtUtc)> CreateIdentityTokenAsync(User user, string purpose, TimeSpan lifetime, CancellationToken cancellationToken)
@@ -359,7 +403,7 @@ public sealed class AuthService(
     private static string CreateOtpAuthUri(string email, string secret) =>
         $"otpauth://totp/Tersivanta:{Uri.EscapeDataString(email)}?secret={secret}&issuer=Tersivanta&digits=6&period=30";
 
-    private string CreateAccessToken(User user, DateTime expiresAtUtc)
+    private string CreateAccessToken(User user, Guid sessionId, DateTime expiresAtUtc)
     {
         var key = configuration["TERSIVANTA_JWT_SIGNING_KEY"]
             ?? "tersivanta-development-signing-key-change-me-32-chars";
@@ -369,6 +413,7 @@ public sealed class AuthService(
             "Tersivanta.Web",
             [
                 new Claim(JwtRegisteredClaimNames.Sub, user.PublicId.ToString()),
+                new Claim("sid", sessionId.ToString()),
                 new Claim(ClaimTypes.Role, user.Role),
                 new Claim("institution_id", user.InstitutionId.ToString()),
             ],

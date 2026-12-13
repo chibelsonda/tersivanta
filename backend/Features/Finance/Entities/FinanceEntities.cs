@@ -8,6 +8,10 @@ public sealed class Assessment : EntityBase
     public long StudentId { get; set; }
     public long AcademicTermId { get; set; }
     public decimal TotalAmount { get; set; }
+    public decimal? AssessedUnits { get; set; }
+    public decimal? TuitionPerUnit { get; set; }
+    public decimal? FixedTuition { get; set; }
+    public decimal? MiscellaneousFee { get; set; }
     public string Status { get; set; } = "Open";
     public Student? Student { get; set; }
     public AcademicTerm? AcademicTerm { get; set; }
@@ -21,6 +25,8 @@ public sealed class LedgerEntry : EntityBase
     public required string EntryType { get; set; }
     public required string Description { get; set; }
     public required string IdempotencyKey { get; set; }
+    public long? CorrectsPaymentId { get; set; }
+    public LedgerEntry? CorrectsPayment { get; set; }
     public string Reference { get; set; } = "";
     public DateTime PostedAtUtc { get; set; } = DateTime.UtcNow;
     public Student? Student { get; set; }
@@ -41,4 +47,26 @@ public sealed class PaymentTransaction : EntityBase
     public DateTime? CompletedAtUtc { get; set; }
     public Student? Student { get; set; }
     public AcademicTerm? AcademicTerm { get; set; }
+}
+
+public sealed class TuitionFeeSchedule : EntityBase
+{
+    public long AcademicTermId { get; set; }
+    public long? ProgramId { get; set; }
+    public decimal TuitionPerUnit { get; set; }
+    public decimal FixedTuition { get; set; }
+    public decimal MiscellaneousFee { get; set; }
+    public AcademicTerm? AcademicTerm { get; set; }
+    public Academic.Entities.AcademicProgram? Program { get; set; }
+
+    public decimal Calculate(decimal units) => decimal.Round(units * TuitionPerUnit + FixedTuition + MiscellaneousFee, 2, MidpointRounding.AwayFromZero);
+}
+
+public sealed class AssessmentInstallment : EntityBase
+{
+    public long AssessmentId { get; set; }
+    public int Sequence { get; set; }
+    public DateOnly DueOn { get; set; }
+    public decimal Amount { get; set; }
+    public Assessment? Assessment { get; set; }
 }

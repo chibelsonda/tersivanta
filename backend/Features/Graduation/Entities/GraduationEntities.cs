@@ -28,6 +28,9 @@ public sealed class GraduationEvaluation : EntityBase
     public decimal RequiredUnits { get; set; }
     public decimal EarnedUnits { get; set; }
     public decimal NstpUnits { get; set; }
+    public decimal? WeightedAverage { get; set; }
+    public bool HonorsEligible { get; set; }
+    public decimal? HonorsThreshold { get; set; }
     public string Deficiencies { get; set; } = "";
     public DateTime EvaluatedAtUtc { get; set; } = DateTime.UtcNow;
     public long? EvaluatedByUserId { get; set; }

@@ -1,5 +1,19 @@
 # Financial workflow
 
-Assessments are immutable snapshots of fee policy results. Ledger entries reconcile assessments, payments, credits, subsidies, refunds and reversals. Payment gateway providers must verify signed webhooks and idempotency keys server-side; no frontend total or simulated success is authoritative. Provider credentials and institution-specific payment procedures remain deployment configuration.
+Institution administrators and accounting staff configure term defaults and
+program-specific tuition schedules. Finance generates an assessment from
+confirmed units and the effective schedule. The assessment stores the
+applied rates and quantities. A registrar amendment records the old and new
+assessment while checking balance and installment constraints.
 
-The implemented foundation exposes institution-scoped account summaries, generates one assessment per confirmed student-term enrollment from server-supplied rates, and posts payments as negative ledger entries. Payment commands require a unique idempotency key, reject amounts above the outstanding balance, and update assessment status to `Partially paid` or `Paid`. Gateway webhooks, reversals, subsidies, and configurable fee-policy storage remain hardening work.
+Payments require an idempotency key and cannot exceed the outstanding
+balance. Scholarships and tuition credits reduce the balance. Refunds and
+full reversals record linked ledger entries under accounting authorization.
+Installment schedules use fixed due dates and amounts. Ledger credits settle
+the oldest installments first. Authorized accounts can print payment
+acknowledgments from the ledger.
+
+The payment-intent and webhook API records settlement events from a
+configured integration. Provider checkout, transfer of refund funds, and
+provider-specific settlement still require the institution's provider
+adapter and credentials.

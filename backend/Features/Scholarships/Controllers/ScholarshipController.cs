@@ -12,6 +12,20 @@ namespace Tersivanta.Api.Features.Scholarships.Controllers;
 [ApiController, Authorize(Roles = "admin,registrar,scholarship_officer"), Route("api/v1/scholarships")]
 public sealed class ScholarshipController(ScholarshipService service) : BaseApiController
 {
+    [HttpGet("candidates")]
+    public async Task<IActionResult> Candidates(CancellationToken cancellationToken) => OkResponse(await service.CandidatesAsync(User, cancellationToken));
+
+    [HttpGet("programs/{publicId:guid}/policies")]
+    public async Task<IActionResult> Policies(Guid publicId, CancellationToken cancellationToken) =>
+        OkResponse(await service.PoliciesAsync(User, publicId, cancellationToken));
+
+    [HttpPost("policies"), Authorize(Roles = "admin,scholarship_officer")]
+    public async Task<IActionResult> SavePolicy(SaveScholarshipPolicyRequest request, IValidator<SaveScholarshipPolicyRequest> validator, CancellationToken cancellationToken)
+    {
+        await validator.ValidateWithCustomExceptionAsync(request, cancellationToken);
+        return CreatedResponse(await service.SavePolicyAsync(User, request, cancellationToken));
+    }
+
     [HttpGet("overview")]
     [ProducesResponseType<ApiResponse<ScholarshipOverviewResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Overview(CancellationToken cancellationToken) => OkResponse(await service.GetOverviewAsync(User, cancellationToken));

@@ -1,3 +1,4 @@
+import { getAuthenticatedUser } from "@/shared/api/client";
 import { useState } from "react";
 import {
   Check,
@@ -7,10 +8,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  type GradebookStudent,
-  type GradingOffering,
-} from "@/shared/api/types";
+import { type GradebookStudent, type GradingOffering } from "@/services/api";
 import { facultyApi } from "@/features/faculty/facultyApi";
 import { ErrorBanner, LoadingBlock } from "@/shared/components/AsyncState";
 import {
@@ -23,6 +21,9 @@ import { PageHeading } from "@/shared/components/PageHeading";
 
 export default function FacultyGradingPage() {
   const client = useQueryClient();
+  const canReview = ["admin", "registrar"].includes(
+    getAuthenticatedUser()?.role ?? "",
+  );
   const query = useQuery({
     queryKey: ["grading-overview"],
     queryFn: facultyApi.gradingOverview,
@@ -249,7 +250,7 @@ export default function FacultyGradingPage() {
                         </td>
                         <td>{correction.reason}</td>
                         <td>
-                          {correction.status === "Pending" ? (
+                          {canReview && correction.status === "Pending" ? (
                             <div className="decision-toggle">
                               <Button
                                 className="active"
@@ -364,33 +365,35 @@ export default function FacultyGradingPage() {
                     <p className="editor-subject">
                       {selected.subjectCode} · {selected.subjectTitle}
                     </p>
-                    <div className="faculty-assignment">
-                      <label className="form-label compact-label">
-                        Assigned faculty
-                        <Select
-                          value={faculty}
-                          onChange={(event) => setFaculty(event.target.value)}
+                    {canReview && (
+                      <div className="faculty-assignment">
+                        <label className="form-label compact-label">
+                          Assigned faculty
+                          <Select
+                            value={faculty}
+                            onChange={(event) => setFaculty(event.target.value)}
+                          >
+                            <option value="">Select faculty</option>
+                            {query.data.faculty.map((member) => (
+                              <option
+                                key={member.publicId}
+                                value={member.publicId}
+                              >
+                                {member.displayName} · {member.department}
+                                {` · ${member.assignedUnits}/${member.workloadLimitUnits} units`}
+                              </option>
+                            ))}
+                          </Select>
+                        </label>
+                        <Button
+                          className="button secondary compact-button"
+                          disabled={busy || !faculty}
+                          onClick={assign}
                         >
-                          <option value="">Select faculty</option>
-                          {query.data.faculty.map((member) => (
-                            <option
-                              key={member.publicId}
-                              value={member.publicId}
-                            >
-                              {member.displayName} · {member.department}
-                              {` · ${member.assignedUnits}/${member.workloadLimitUnits} units`}
-                            </option>
-                          ))}
-                        </Select>
-                      </label>
-                      <Button
-                        className="button secondary compact-button"
-                        disabled={busy || !faculty}
-                        onClick={assign}
-                      >
-                        <Save size={14} /> Assign
-                      </Button>
-                    </div>
+                          <Save size={14} /> Assign
+                        </Button>
+                      </div>
+                    )}
                     <div className="gradebook-heading">
                       <div>
                         <p className="eyebrow">STUDENT GRADES</p>
@@ -538,7 +541,7 @@ export default function FacultyGradingPage() {
                           Submit for review
                         </Button>
                       )}
-                      {selected.gradeStatus === "Submitted" && (
+                      {canReview && selected.gradeStatus === "Submitted" && (
                         <Button
                           className="button primary"
                           disabled={busy}
@@ -547,7 +550,7 @@ export default function FacultyGradingPage() {
                           Approve grades
                         </Button>
                       )}
-                      {selected.gradeStatus === "Approved" && (
+                      {canReview && selected.gradeStatus === "Approved" && (
                         <Button
                           className="button primary"
                           disabled={busy}

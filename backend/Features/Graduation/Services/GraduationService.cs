@@ -93,23 +93,51 @@ public sealed class GraduationService(AppDbContext db)
         var student = await db.Students.Include(item => item.Program)
             .SingleOrDefaultAsync(item => item.PublicId == studentPublicId && item.Program!.InstitutionId == institutionId, cancellationToken)
             ?? throw new KeyNotFoundException("The student was not found in the authorized scope.");
-        var passingUnits = await db.GradeRecords.AsNoTracking()
-            .Where(record => record.StudentId == student.Id && record.Status == "Published" && record.Grade >= 75)
-            .Select(record => record.EnrollmentItem!.Units)
+        var policy = await db.Institutions.AsNoTracking().SingleAsync(item => item.Id == institutionId, cancellationToken);
+        var grades = await db.GradeRecords.AsNoTracking()
+            .Where(record => record.StudentId == student.Id && record.Status == "Published" && record.Grade != null)
+            .OrderByDescending(record => record.PublishedAtUtc).ThenByDescending(record => record.Id)
+            .Select(record => new { SubjectId = record.ClassOffering!.SubjectId, Units = record.EnrollmentItem!.Units, Grade = record.Grade!.Value })
             .ToListAsync(cancellationToken);
-        var earnedUnits = passingUnits.Sum();
+        var passed = grades.Where(record => policy.IsPassing(record.Grade)).DistinctBy(record => record.SubjectId).ToArray();
+        var gradedUnits = passed.Sum(item => item.Units);
+        var gradedIds = passed.Select(item => item.SubjectId).ToArray();
+        var credits = await db.StudentSubjectCredits.Where(item => item.StudentId == student.Id && !gradedIds.Contains(item.SubjectId))
+            .Select(item => new { item.SubjectId, item.Units }).ToListAsync(cancellationToken);
+        var earnedUnits = gradedUnits + credits.Sum(item => item.Units);
+        var passedIds = gradedIds.Concat(credits.Select(item => item.SubjectId)).ToArray();
+        var missingSubjects = await db.CurriculumCourses.AsNoTracking()
+            .Where(item => item.ProgramId == student.ProgramId && item.CurriculumVersionId == student.CurriculumVersionId
+                && item.IsRequired && !passedIds.Contains(item.SubjectId))
+            .OrderBy(item => item.Subject!.Code).Select(item => item.Subject!.Code).ToListAsync(cancellationToken);
         var nstpUnits = await db.NstpRecords.AsNoTracking()
-            .Where(record => record.StudentId == student.Id && record.InstitutionId == institutionId && record.Status == "Completed")
+            .Where(record => record.StudentId == student.Id && record.InstitutionId == institutionId
+                && (record.Status == "Completed" || record.Status == "Credited" || record.Status == "Exempt"))
             .SumAsync(record => (decimal?)record.Units, cancellationToken) ?? 0;
         var deficiencies = new List<string>();
         if (earnedUnits < student.Program!.RequiredUnits)
-        {
             deficiencies.Add($"Requires {student.Program.RequiredUnits - earnedUnits:N2} more academic units.");
-        }
-        if (nstpUnits < 2)
+        if (missingSubjects.Count > 0)
+            deficiencies.Add("Required subjects outstanding: " + string.Join(", ", missingSubjects));
+        if (nstpUnits < policy.RequiredNstpUnits)
+            deficiencies.Add($"Complete at least {policy.RequiredNstpUnits:N2} NSTP units.");
+
+        if (policy.RequireGraduationClearance)
         {
-            deficiencies.Add("Complete at least 2 NSTP units.");
+            var termId = await db.AcademicTerms.Where(term => term.InstitutionId == institutionId && term.IsCurrent)
+                .Select(term => (long?)term.Id).FirstOrDefaultAsync(cancellationToken);
+            var clearances = await db.Clearances.Where(item => item.InstitutionId == institutionId && item.StudentId == student.Id
+                && item.AcademicTermId == termId).Select(item => item.Status).ToListAsync(cancellationToken);
+            if (clearances.Count == 0 || clearances.Any(status => status != "Cleared"))
+                deficiencies.Add("Current-term institutional clearance is incomplete.");
+            var assessments = await db.Assessments.Where(item => item.StudentId == student.Id).SumAsync(item => item.TotalAmount, cancellationToken);
+            var ledger = await db.LedgerEntries.Where(item => item.StudentId == student.Id).SumAsync(item => item.Amount, cancellationToken);
+            if (assessments + ledger > 0) deficiencies.Add("Financial clearance is incomplete.");
         }
+
+        var average = gradedUnits == 0 ? (decimal?)null : decimal.Round(passed.Sum(item => item.Grade * item.Units) / gradedUnits, 2);
+        var honor = deficiencies.Count == 0 && average is decimal grade && policy.HonorsGrade is decimal threshold
+            && (policy.LowerGradesAreBetter ? grade <= threshold : grade >= threshold);
 
         var evaluation = await db.GraduationEvaluations.SingleOrDefaultAsync(item => item.InstitutionId == institutionId && item.StudentId == student.Id, cancellationToken);
         if (evaluation is null)
@@ -128,6 +156,9 @@ public sealed class GraduationService(AppDbContext db)
         evaluation.RequiredUnits = student.Program.RequiredUnits;
         evaluation.EarnedUnits = earnedUnits;
         evaluation.NstpUnits = nstpUnits;
+        evaluation.WeightedAverage = average;
+        evaluation.HonorsEligible = honor;
+        evaluation.HonorsThreshold = policy.HonorsGrade;
         evaluation.Deficiencies = string.Join("|", deficiencies);
         evaluation.EvaluatedAtUtc = DateTime.UtcNow;
         evaluation.EvaluatedByUserId = await GetUserIdAsync(user, institutionId, cancellationToken);
@@ -223,7 +254,7 @@ public sealed class GraduationService(AppDbContext db)
         evaluation.EarnedUnits,
         evaluation.NstpUnits,
         SplitDeficiencies(evaluation.Deficiencies),
-        evaluation.EvaluatedAtUtc);
+        evaluation.EvaluatedAtUtc, evaluation.WeightedAverage, evaluation.HonorsEligible);
 
     private static IReadOnlyList<string> SplitDeficiencies(string deficiencies) => string.IsNullOrWhiteSpace(deficiencies)
         ? []

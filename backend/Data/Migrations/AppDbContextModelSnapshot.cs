@@ -41,6 +41,9 @@ namespace Tersivanta.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<long?>("DepartmentId")
+                        .HasColumnType("bigint");
+
                     b.Property<long>("InstitutionId")
                         .HasColumnType("bigint");
 
@@ -55,6 +58,8 @@ namespace Tersivanta.Api.Data.Migrations
                         .HasColumnType("numeric");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId");
 
                     b.HasIndex("InstitutionId", "Code")
                         .IsUnique();
@@ -73,8 +78,14 @@ namespace Tersivanta.Api.Data.Migrations
                     b.Property<long>("AcademicTermId")
                         .HasColumnType("bigint");
 
+                    b.Property<long?>("CampusId")
+                        .HasColumnType("bigint");
+
                     b.Property<int>("Capacity")
                         .HasColumnType("integer");
+
+                    b.Property<long?>("ClassroomId")
+                        .HasColumnType("bigint");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -93,6 +104,9 @@ namespace Tersivanta.Api.Data.Migrations
                     b.Property<Guid>("PublicId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("RequiresLaboratory")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("ReservedSeats")
                         .HasColumnType("integer");
 
@@ -101,6 +115,7 @@ namespace Tersivanta.Api.Data.Migrations
                         .HasColumnType("text");
 
                     b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasColumnType("bytea");
 
@@ -118,9 +133,48 @@ namespace Tersivanta.Api.Data.Migrations
 
                     b.HasIndex("AcademicTermId");
 
+                    b.HasIndex("CampusId");
+
+                    b.HasIndex("ClassroomId");
+
                     b.HasIndex("SubjectId");
 
                     b.ToTable("ClassOfferings");
+                });
+
+            modelBuilder.Entity("Tersivanta.Api.Features.Academic.Entities.Classroom", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("CampusId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Capacity")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsLaboratory")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CampusId", "Code")
+                        .IsUnique();
+
+                    b.ToTable("Classrooms");
                 });
 
             modelBuilder.Entity("Tersivanta.Api.Features.Academic.Entities.CurriculumCourse", b =>
@@ -133,6 +187,9 @@ namespace Tersivanta.Api.Data.Migrations
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("CurriculumVersionId")
+                        .HasColumnType("bigint");
 
                     b.Property<bool>("IsRequired")
                         .HasColumnType("boolean");
@@ -158,12 +215,55 @@ namespace Tersivanta.Api.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CurriculumVersionId");
+
                     b.HasIndex("SubjectId");
 
-                    b.HasIndex("ProgramId", "SubjectId")
+                    b.HasIndex("ProgramId", "CurriculumVersionId", "SubjectId")
                         .IsUnique();
 
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("ProgramId", "CurriculumVersionId", "SubjectId"), false);
+
                     b.ToTable("CurriculumCourses");
+                });
+
+            modelBuilder.Entity("Tersivanta.Api.Features.Academic.Entities.CurriculumVersion", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsCurrent")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("ProgramId")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("PublishedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProgramId")
+                        .IsUnique()
+                        .HasFilter("\"IsCurrent\" = TRUE");
+
+                    b.HasIndex("ProgramId", "Label")
+                        .IsUnique();
+
+                    b.ToTable("CurriculumVersions");
                 });
 
             modelBuilder.Entity("Tersivanta.Api.Features.Academic.Entities.Subject", b =>
@@ -212,6 +312,9 @@ namespace Tersivanta.Api.Data.Migrations
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsCorequisite")
+                        .HasColumnType("boolean");
 
                     b.Property<long>("PrerequisiteSubjectId")
                         .HasColumnType("bigint");
@@ -287,6 +390,9 @@ namespace Tersivanta.Api.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<long?>("AcademicTermId")
+                        .HasColumnType("bigint");
+
                     b.Property<long>("ApplicantId")
                         .HasColumnType("bigint");
 
@@ -309,6 +415,12 @@ namespace Tersivanta.Api.Data.Migrations
                     b.Property<Guid>("PublicId")
                         .HasColumnType("uuid");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text");
@@ -322,7 +434,7 @@ namespace Tersivanta.Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ApplicantId");
+                    b.HasIndex("AcademicTermId");
 
                     b.HasIndex("ApplicationNumber")
                         .IsUnique();
@@ -332,6 +444,9 @@ namespace Tersivanta.Api.Data.Migrations
                     b.HasIndex("ConvertedStudentId");
 
                     b.HasIndex("ProgramId");
+
+                    b.HasIndex("ApplicantId", "ProgramId", "CampusId", "AcademicTermId")
+                        .IsUnique();
 
                     b.ToTable("AdmissionApplications");
                 });
@@ -380,6 +495,12 @@ namespace Tersivanta.Api.Data.Migrations
 
                     b.Property<long>("AdmissionApplicationId")
                         .HasColumnType("bigint");
+
+                    b.Property<byte[]>("Content")
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("ContentType")
+                        .HasColumnType("text");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -552,6 +673,9 @@ namespace Tersivanta.Api.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<long?>("AccountId")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -579,10 +703,11 @@ namespace Tersivanta.Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Email")
+                    b.HasIndex("AccountId")
                         .IsUnique();
 
-                    b.HasIndex("InstitutionId");
+                    b.HasIndex("InstitutionId", "Email")
+                        .IsUnique();
 
                     b.ToTable("Applicants");
                 });
@@ -641,6 +766,12 @@ namespace Tersivanta.Api.Data.Migrations
                     b.Property<Guid>("PublicId")
                         .HasColumnType("uuid");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text");
@@ -659,6 +790,59 @@ namespace Tersivanta.Api.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("Enrollments");
+                });
+
+            modelBuilder.Entity("Tersivanta.Api.Features.Enrollments.Entities.EnrollmentAmendment", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("ActorPublicId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("CurrentAssessment")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.PrimitiveCollection<Guid[]>("CurrentOfferings")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
+
+                    b.Property<decimal>("CurrentUnits")
+                        .HasColumnType("numeric");
+
+                    b.Property<long>("EnrollmentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal?>("PreviousAssessment")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.PrimitiveCollection<Guid[]>("PreviousOfferings")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
+
+                    b.Property<decimal>("PreviousUnits")
+                        .HasColumnType("numeric");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EnrollmentId");
+
+                    b.ToTable("EnrollmentAmendments");
                 });
 
             modelBuilder.Entity("Tersivanta.Api.Features.Enrollments.Entities.EnrollmentItem", b =>
@@ -697,6 +881,36 @@ namespace Tersivanta.Api.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("EnrollmentItems");
+                });
+
+            modelBuilder.Entity("Tersivanta.Api.Features.Enrollments.Entities.EnrollmentWaitlistEntry", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("ClassOfferingId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("EnrollmentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClassOfferingId", "Id");
+
+                    b.HasIndex("EnrollmentId", "ClassOfferingId")
+                        .IsUnique();
+
+                    b.ToTable("EnrollmentWaitlist");
                 });
 
             modelBuilder.Entity("Tersivanta.Api.Features.Faculty.Entities.FacultyAssignment", b =>
@@ -828,6 +1042,12 @@ namespace Tersivanta.Api.Data.Migrations
                     b.Property<long?>("ReviewedByUserId")
                         .HasColumnType("bigint");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text");
@@ -877,6 +1097,12 @@ namespace Tersivanta.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text");
@@ -910,8 +1136,20 @@ namespace Tersivanta.Api.Data.Migrations
                     b.Property<long>("AcademicTermId")
                         .HasColumnType("bigint");
 
+                    b.Property<decimal?>("AssessedUnits")
+                        .HasPrecision(6, 2)
+                        .HasColumnType("numeric(6,2)");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("FixedTuition")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<decimal?>("MiscellaneousFee")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
 
                     b.Property<Guid>("PublicId")
                         .HasColumnType("uuid");
@@ -927,6 +1165,10 @@ namespace Tersivanta.Api.Data.Migrations
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");
 
+                    b.Property<decimal?>("TuitionPerUnit")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AcademicTermId");
@@ -935,6 +1177,41 @@ namespace Tersivanta.Api.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("Assessments");
+                });
+
+            modelBuilder.Entity("Tersivanta.Api.Features.Finance.Entities.AssessmentInstallment", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<long>("AssessmentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("DueOn")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssessmentId", "Sequence")
+                        .IsUnique();
+
+                    b.ToTable("AssessmentInstallments");
                 });
 
             modelBuilder.Entity("Tersivanta.Api.Features.Finance.Entities.LedgerEntry", b =>
@@ -951,6 +1228,9 @@ namespace Tersivanta.Api.Data.Migrations
                     b.Property<decimal>("Amount")
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");
+
+                    b.Property<long?>("CorrectsPaymentId")
+                        .HasColumnType("bigint");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -983,6 +1263,8 @@ namespace Tersivanta.Api.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AcademicTermId");
+
+                    b.HasIndex("CorrectsPaymentId");
 
                     b.HasIndex("IdempotencyKey")
                         .IsUnique();
@@ -1057,6 +1339,56 @@ namespace Tersivanta.Api.Data.Migrations
                     b.ToTable("PaymentTransactions");
                 });
 
+            modelBuilder.Entity("Tersivanta.Api.Features.Finance.Entities.TuitionFeeSchedule", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("AcademicTermId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("FixedTuition")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<decimal>("MiscellaneousFee")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<long?>("ProgramId")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<decimal>("TuitionPerUnit")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProgramId");
+
+                    b.HasIndex("AcademicTermId", "ProgramId")
+                        .IsUnique();
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("AcademicTermId", "ProgramId"), false);
+
+                    b.ToTable("TuitionFeeSchedules");
+                });
+
             modelBuilder.Entity("Tersivanta.Api.Features.Graduation.Entities.GraduationApproval", b =>
                 {
                     b.Property<long>("Id")
@@ -1095,6 +1427,12 @@ namespace Tersivanta.Api.Data.Migrations
 
                     b.Property<long?>("ReviewedByUserId")
                         .HasColumnType("bigint");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -1143,6 +1481,13 @@ namespace Tersivanta.Api.Data.Migrations
                     b.Property<long?>("EvaluatedByUserId")
                         .HasColumnType("bigint");
 
+                    b.Property<bool>("HonorsEligible")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal?>("HonorsThreshold")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
                     b.Property<long>("InstitutionId")
                         .HasColumnType("bigint");
 
@@ -1166,6 +1511,10 @@ namespace Tersivanta.Api.Data.Migrations
 
                     b.Property<long>("StudentId")
                         .HasColumnType("bigint");
+
+                    b.Property<decimal?>("WeightedAverage")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
 
                     b.HasKey("Id");
 
@@ -1330,6 +1679,15 @@ namespace Tersivanta.Api.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<long?>("CampusId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ClearanceOffice")
+                        .HasColumnType("text");
+
+                    b.Property<long?>("DepartmentId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("DisplayName")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1366,12 +1724,57 @@ namespace Tersivanta.Api.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CampusId");
+
+                    b.HasIndex("DepartmentId");
+
                     b.HasIndex("Email")
                         .IsUnique();
 
                     b.HasIndex("InstitutionId");
 
                     b.ToTable("Users");
+                });
+
+            modelBuilder.Entity("Tersivanta.Api.Features.Imports.Entities.ImportRun", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("ActorPublicId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Dataset")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("FileHash")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("ImportedRows")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("InstitutionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InstitutionId", "CreatedAtUtc");
+
+                    b.HasIndex("InstitutionId", "Dataset", "FileHash")
+                        .IsUnique();
+
+                    b.ToTable("ImportRuns");
                 });
 
             modelBuilder.Entity("Tersivanta.Api.Features.Institution.Entities.AcademicTerm", b =>
@@ -1443,7 +1846,7 @@ namespace Tersivanta.Api.Data.Migrations
                     b.ToTable("Campuses");
                 });
 
-            modelBuilder.Entity("Tersivanta.Api.Features.Institution.Entities.Institution", b =>
+            modelBuilder.Entity("Tersivanta.Api.Features.Institution.Entities.College", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -1451,8 +1854,18 @@ namespace Tersivanta.Api.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<long?>("CampusId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("InstitutionId")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -1461,8 +1874,119 @@ namespace Tersivanta.Api.Data.Migrations
                     b.Property<Guid>("PublicId")
                         .HasColumnType("uuid");
 
+                    b.HasKey("Id");
+
+                    b.HasIndex("CampusId");
+
+                    b.HasIndex("InstitutionId", "Code")
+                        .IsUnique();
+
+                    b.ToTable("Colleges");
+                });
+
+            modelBuilder.Entity("Tersivanta.Api.Features.Institution.Entities.Department", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long?>("CollegeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("InstitutionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CollegeId");
+
+                    b.HasIndex("InstitutionId", "Code")
+                        .IsUnique();
+
+                    b.ToTable("Departments");
+                });
+
+            modelBuilder.Entity("Tersivanta.Api.Features.Institution.Entities.Institution", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("AllowApplicantRegistration")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("AllowSelfEnrollment")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("GradeMaximum")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasDefaultValue(100m);
+
+                    b.Property<decimal>("GradeMinimum")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<decimal?>("HonorsGrade")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<bool>("LowerGradesAreBetter")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("MaximumEnrollmentUnits")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasDefaultValue(30m);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("PassingGrade")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasDefaultValue(75m);
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("RequireGraduationClearance")
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<bool>("RequireMfa")
                         .HasColumnType("boolean");
+
+                    b.Property<decimal>("RequiredNstpUnits")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasDefaultValue(2m);
 
                     b.Property<string>("Type")
                         .IsRequired()
@@ -1474,6 +1998,51 @@ namespace Tersivanta.Api.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("Institutions");
+                });
+
+            modelBuilder.Entity("Tersivanta.Api.Features.Notifications.Entities.WorkflowNotification", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EventKey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("InstitutionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ReadAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("RecipientId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecipientId", "CreatedAtUtc");
+
+                    b.HasIndex("RecipientId", "EventKey")
+                        .IsUnique();
+
+                    b.ToTable("WorkflowNotifications");
                 });
 
             modelBuilder.Entity("Tersivanta.Api.Features.Registrar.Entities.DocumentRequest", b =>
@@ -1522,6 +2091,12 @@ namespace Tersivanta.Api.Data.Migrations
 
                     b.Property<DateTime>("RequestedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -1620,9 +2195,15 @@ namespace Tersivanta.Api.Data.Migrations
                     b.Property<string>("DecisionReason")
                         .HasColumnType("text");
 
+                    b.Property<bool>("IsRenewal")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Notes")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<long?>("PolicyVersionId")
+                        .HasColumnType("bigint");
 
                     b.Property<Guid>("PublicId")
                         .HasColumnType("uuid");
@@ -1640,6 +2221,8 @@ namespace Tersivanta.Api.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AcademicTermId");
+
+                    b.HasIndex("PolicyVersionId");
 
                     b.HasIndex("ScholarshipProgramId");
 
@@ -1692,6 +2275,54 @@ namespace Tersivanta.Api.Data.Migrations
                     b.HasIndex("StudentId");
 
                     b.ToTable("ScholarshipAwards");
+                });
+
+            modelBuilder.Entity("Tersivanta.Api.Features.Scholarships.Entities.ScholarshipPolicyVersion", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("AllowRenewal")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("AllowStacking")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("CoversStipend")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("CoversTuition")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("MaximumAward")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("QualifyingGrade")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<long>("ScholarshipProgramId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ScholarshipProgramId", "Version")
+                        .IsUnique();
+
+                    b.ToTable("ScholarshipPolicies");
                 });
 
             modelBuilder.Entity("Tersivanta.Api.Features.Scholarships.Entities.ScholarshipProgram", b =>
@@ -1919,6 +2550,9 @@ namespace Tersivanta.Api.Data.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long?>("CurriculumVersionId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1937,6 +2571,12 @@ namespace Tersivanta.Api.Data.Migrations
                     b.Property<Guid>("PublicId")
                         .HasColumnType("uuid");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1953,6 +2593,8 @@ namespace Tersivanta.Api.Data.Migrations
 
                     b.HasIndex("CampusId");
 
+                    b.HasIndex("CurriculumVersionId");
+
                     b.HasIndex("ProgramId");
 
                     b.HasIndex("StudentNumber")
@@ -1961,13 +2603,118 @@ namespace Tersivanta.Api.Data.Migrations
                     b.ToTable("Students");
                 });
 
+            modelBuilder.Entity("Tersivanta.Api.Features.Students.Entities.StudentMovement", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("ActorPublicId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Campus")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CurriculumPublicId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PreviousCampus")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("PreviousCurriculumPublicId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PreviousProgram")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Program")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId");
+
+                    b.ToTable("StudentMovements");
+                });
+
+            modelBuilder.Entity("Tersivanta.Api.Features.Students.Entities.StudentSubjectCredit", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("ActorPublicId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("SubjectId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("Units")
+                        .HasPrecision(6, 2)
+                        .HasColumnType("numeric(6,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SubjectId");
+
+                    b.HasIndex("StudentId", "SubjectId")
+                        .IsUnique();
+
+                    b.ToTable("StudentSubjectCredits");
+                });
+
             modelBuilder.Entity("Tersivanta.Api.Features.Academic.Entities.AcademicProgram", b =>
                 {
+                    b.HasOne("Tersivanta.Api.Features.Institution.Entities.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Tersivanta.Api.Features.Institution.Entities.Institution", "Institution")
                         .WithMany()
                         .HasForeignKey("InstitutionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Department");
 
                     b.Navigation("Institution");
                 });
@@ -1980,6 +2727,16 @@ namespace Tersivanta.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Tersivanta.Api.Features.Institution.Entities.Campus", "Campus")
+                        .WithMany()
+                        .HasForeignKey("CampusId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Tersivanta.Api.Features.Academic.Entities.Classroom", "Classroom")
+                        .WithMany()
+                        .HasForeignKey("ClassroomId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Tersivanta.Api.Features.Academic.Entities.Subject", "Subject")
                         .WithMany()
                         .HasForeignKey("SubjectId")
@@ -1988,11 +2745,31 @@ namespace Tersivanta.Api.Data.Migrations
 
                     b.Navigation("AcademicTerm");
 
+                    b.Navigation("Campus");
+
+                    b.Navigation("Classroom");
+
                     b.Navigation("Subject");
+                });
+
+            modelBuilder.Entity("Tersivanta.Api.Features.Academic.Entities.Classroom", b =>
+                {
+                    b.HasOne("Tersivanta.Api.Features.Institution.Entities.Campus", "Campus")
+                        .WithMany()
+                        .HasForeignKey("CampusId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Campus");
                 });
 
             modelBuilder.Entity("Tersivanta.Api.Features.Academic.Entities.CurriculumCourse", b =>
                 {
+                    b.HasOne("Tersivanta.Api.Features.Academic.Entities.CurriculumVersion", "CurriculumVersion")
+                        .WithMany()
+                        .HasForeignKey("CurriculumVersionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Tersivanta.Api.Features.Academic.Entities.AcademicProgram", "Program")
                         .WithMany("CurriculumCourses")
                         .HasForeignKey("ProgramId")
@@ -2005,9 +2782,22 @@ namespace Tersivanta.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("CurriculumVersion");
+
                     b.Navigation("Program");
 
                     b.Navigation("Subject");
+                });
+
+            modelBuilder.Entity("Tersivanta.Api.Features.Academic.Entities.CurriculumVersion", b =>
+                {
+                    b.HasOne("Tersivanta.Api.Features.Academic.Entities.AcademicProgram", "Program")
+                        .WithMany()
+                        .HasForeignKey("ProgramId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Program");
                 });
 
             modelBuilder.Entity("Tersivanta.Api.Features.Academic.Entities.Subject", b =>
@@ -2060,6 +2850,11 @@ namespace Tersivanta.Api.Data.Migrations
 
             modelBuilder.Entity("Tersivanta.Api.Features.Admissions.Entities.AdmissionApplication", b =>
                 {
+                    b.HasOne("Tersivanta.Api.Features.Institution.Entities.AcademicTerm", "AcademicTerm")
+                        .WithMany()
+                        .HasForeignKey("AcademicTermId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Tersivanta.Api.Features.Admissions.Entities.Applicant", "Applicant")
                         .WithMany()
                         .HasForeignKey("ApplicantId")
@@ -2082,6 +2877,8 @@ namespace Tersivanta.Api.Data.Migrations
                         .HasForeignKey("ProgramId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("AcademicTerm");
 
                     b.Navigation("Applicant");
 
@@ -2149,11 +2946,18 @@ namespace Tersivanta.Api.Data.Migrations
 
             modelBuilder.Entity("Tersivanta.Api.Features.Admissions.Entities.Applicant", b =>
                 {
+                    b.HasOne("Tersivanta.Api.Features.Identity.Entities.User", "Account")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Tersivanta.Api.Features.Institution.Entities.Institution", "Institution")
                         .WithMany()
                         .HasForeignKey("InstitutionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Account");
 
                     b.Navigation("Institution");
                 });
@@ -2196,6 +3000,17 @@ namespace Tersivanta.Api.Data.Migrations
                     b.Navigation("Student");
                 });
 
+            modelBuilder.Entity("Tersivanta.Api.Features.Enrollments.Entities.EnrollmentAmendment", b =>
+                {
+                    b.HasOne("Tersivanta.Api.Features.Enrollments.Entities.Enrollment", "Enrollment")
+                        .WithMany()
+                        .HasForeignKey("EnrollmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Enrollment");
+                });
+
             modelBuilder.Entity("Tersivanta.Api.Features.Enrollments.Entities.EnrollmentItem", b =>
                 {
                     b.HasOne("Tersivanta.Api.Features.Academic.Entities.ClassOffering", "ClassOffering")
@@ -2208,6 +3023,25 @@ namespace Tersivanta.Api.Data.Migrations
                         .WithMany("Items")
                         .HasForeignKey("EnrollmentId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ClassOffering");
+
+                    b.Navigation("Enrollment");
+                });
+
+            modelBuilder.Entity("Tersivanta.Api.Features.Enrollments.Entities.EnrollmentWaitlistEntry", b =>
+                {
+                    b.HasOne("Tersivanta.Api.Features.Academic.Entities.ClassOffering", "ClassOffering")
+                        .WithMany()
+                        .HasForeignKey("ClassOfferingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Tersivanta.Api.Features.Enrollments.Entities.Enrollment", "Enrollment")
+                        .WithMany()
+                        .HasForeignKey("EnrollmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("ClassOffering");
@@ -2317,6 +3151,17 @@ namespace Tersivanta.Api.Data.Migrations
                     b.Navigation("Student");
                 });
 
+            modelBuilder.Entity("Tersivanta.Api.Features.Finance.Entities.AssessmentInstallment", b =>
+                {
+                    b.HasOne("Tersivanta.Api.Features.Finance.Entities.Assessment", "Assessment")
+                        .WithMany()
+                        .HasForeignKey("AssessmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Assessment");
+                });
+
             modelBuilder.Entity("Tersivanta.Api.Features.Finance.Entities.LedgerEntry", b =>
                 {
                     b.HasOne("Tersivanta.Api.Features.Institution.Entities.AcademicTerm", "AcademicTerm")
@@ -2325,6 +3170,11 @@ namespace Tersivanta.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Tersivanta.Api.Features.Finance.Entities.LedgerEntry", "CorrectsPayment")
+                        .WithMany()
+                        .HasForeignKey("CorrectsPaymentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Tersivanta.Api.Features.Students.Entities.Student", "Student")
                         .WithMany()
                         .HasForeignKey("StudentId")
@@ -2332,6 +3182,8 @@ namespace Tersivanta.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("AcademicTerm");
+
+                    b.Navigation("CorrectsPayment");
 
                     b.Navigation("Student");
                 });
@@ -2353,6 +3205,24 @@ namespace Tersivanta.Api.Data.Migrations
                     b.Navigation("AcademicTerm");
 
                     b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("Tersivanta.Api.Features.Finance.Entities.TuitionFeeSchedule", b =>
+                {
+                    b.HasOne("Tersivanta.Api.Features.Institution.Entities.AcademicTerm", "AcademicTerm")
+                        .WithMany()
+                        .HasForeignKey("AcademicTermId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Tersivanta.Api.Features.Academic.Entities.AcademicProgram", "Program")
+                        .WithMany()
+                        .HasForeignKey("ProgramId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("AcademicTerm");
+
+                    b.Navigation("Program");
                 });
 
             modelBuilder.Entity("Tersivanta.Api.Features.Graduation.Entities.GraduationApproval", b =>
@@ -2482,11 +3352,25 @@ namespace Tersivanta.Api.Data.Migrations
 
             modelBuilder.Entity("Tersivanta.Api.Features.Identity.Entities.User", b =>
                 {
+                    b.HasOne("Tersivanta.Api.Features.Institution.Entities.Campus", "Campus")
+                        .WithMany()
+                        .HasForeignKey("CampusId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Tersivanta.Api.Features.Institution.Entities.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Tersivanta.Api.Features.Institution.Entities.Institution", "Institution")
                         .WithMany()
                         .HasForeignKey("InstitutionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Campus");
+
+                    b.Navigation("Department");
 
                     b.Navigation("Institution");
                 });
@@ -2511,6 +3395,53 @@ namespace Tersivanta.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Institution");
+                });
+
+            modelBuilder.Entity("Tersivanta.Api.Features.Institution.Entities.College", b =>
+                {
+                    b.HasOne("Tersivanta.Api.Features.Institution.Entities.Campus", "Campus")
+                        .WithMany()
+                        .HasForeignKey("CampusId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Tersivanta.Api.Features.Institution.Entities.Institution", "Institution")
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Campus");
+
+                    b.Navigation("Institution");
+                });
+
+            modelBuilder.Entity("Tersivanta.Api.Features.Institution.Entities.Department", b =>
+                {
+                    b.HasOne("Tersivanta.Api.Features.Institution.Entities.College", "College")
+                        .WithMany()
+                        .HasForeignKey("CollegeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Tersivanta.Api.Features.Institution.Entities.Institution", "Institution")
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("College");
+
+                    b.Navigation("Institution");
+                });
+
+            modelBuilder.Entity("Tersivanta.Api.Features.Notifications.Entities.WorkflowNotification", b =>
+                {
+                    b.HasOne("Tersivanta.Api.Features.Identity.Entities.User", "Recipient")
+                        .WithMany()
+                        .HasForeignKey("RecipientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Recipient");
                 });
 
             modelBuilder.Entity("Tersivanta.Api.Features.Registrar.Entities.DocumentRequest", b =>
@@ -2566,6 +3497,11 @@ namespace Tersivanta.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Tersivanta.Api.Features.Scholarships.Entities.ScholarshipPolicyVersion", "PolicyVersion")
+                        .WithMany()
+                        .HasForeignKey("PolicyVersionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Tersivanta.Api.Features.Scholarships.Entities.ScholarshipProgram", "ScholarshipProgram")
                         .WithMany()
                         .HasForeignKey("ScholarshipProgramId")
@@ -2579,6 +3515,8 @@ namespace Tersivanta.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("AcademicTerm");
+
+                    b.Navigation("PolicyVersion");
 
                     b.Navigation("ScholarshipProgram");
 
@@ -2610,6 +3548,17 @@ namespace Tersivanta.Api.Data.Migrations
                     b.Navigation("ScholarshipApplication");
 
                     b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("Tersivanta.Api.Features.Scholarships.Entities.ScholarshipPolicyVersion", b =>
+                {
+                    b.HasOne("Tersivanta.Api.Features.Scholarships.Entities.ScholarshipProgram", "ScholarshipProgram")
+                        .WithMany()
+                        .HasForeignKey("ScholarshipProgramId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ScholarshipProgram");
                 });
 
             modelBuilder.Entity("Tersivanta.Api.Features.Scholarships.Entities.ScholarshipProgram", b =>
@@ -2709,6 +3658,11 @@ namespace Tersivanta.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("Tersivanta.Api.Features.Academic.Entities.CurriculumVersion", "CurriculumVersion")
+                        .WithMany()
+                        .HasForeignKey("CurriculumVersionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Tersivanta.Api.Features.Academic.Entities.AcademicProgram", "Program")
                         .WithMany()
                         .HasForeignKey("ProgramId")
@@ -2717,7 +3671,39 @@ namespace Tersivanta.Api.Data.Migrations
 
                     b.Navigation("Campus");
 
+                    b.Navigation("CurriculumVersion");
+
                     b.Navigation("Program");
+                });
+
+            modelBuilder.Entity("Tersivanta.Api.Features.Students.Entities.StudentMovement", b =>
+                {
+                    b.HasOne("Tersivanta.Api.Features.Students.Entities.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("Tersivanta.Api.Features.Students.Entities.StudentSubjectCredit", b =>
+                {
+                    b.HasOne("Tersivanta.Api.Features.Students.Entities.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Tersivanta.Api.Features.Academic.Entities.Subject", "Subject")
+                        .WithMany()
+                        .HasForeignKey("SubjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Student");
+
+                    b.Navigation("Subject");
                 });
 
             modelBuilder.Entity("Tersivanta.Api.Features.Academic.Entities.AcademicProgram", b =>

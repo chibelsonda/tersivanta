@@ -1,10 +1,9 @@
 # Business rules
 
-- Institution and campus scope is enforced in queries and commands; client-provided scope is never authoritative.
-- An active student has at most one enrollment per academic term.
-- A student cannot add the same class offering twice.
-- Enrollment confirmation locks the current draft, re-checks capacity and writes all items in one transaction.
-- Fees are calculated server-side and stored as an assessment snapshot using exact decimal arithmetic.
-- Financial records are never deleted after posting; reversals and adjustments preserve history.
-- Admission conversion must find an existing student by verified identity before creating one.
-- Published grades require an approved correction workflow and retain revision history.
+- Public resource identifiers are UUIDs. The API checks the account's institution and applicable campus, department, and individual ownership.
+- Admissions can link an accepted applicant to a student in the same institution. Required documents must be verified before acceptance.
+- Enrollment confirmation requires approval, rechecks capacity, and reserves the selected seats in one transaction.
+- Tuition comes from the applicable term or program schedule, and assessed rates are stored with the account.
+- Financial corrections append ledger entries that reference the original payment.
+- Faculty grade commands require a class assignment. Students can see only their published grades.
+- Published curriculum versions are fixed. A replacement applies to newly assigned students while historical assignments are retained.

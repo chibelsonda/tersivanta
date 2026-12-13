@@ -1,3 +1,4 @@
+import { downloadFile } from "@/shared/utils/download";
 import { useEffect, useState } from "react";
 import {
   CalendarClock,
@@ -23,7 +24,8 @@ export default function AdmissionsPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [documentType, setDocumentType] = useState("PSA birth certificate");
-  const [fileName, setFileName] = useState("");
+  const [file, setFile] = useState<File>();
+  const [fileInputKey, setFileInputKey] = useState(0);
   const [examType, setExamType] = useState("Entrance examination");
   const [examScheduledAt, setExamScheduledAt] = useState("");
   const [interviewer, setInterviewer] = useState("");
@@ -296,16 +298,16 @@ export default function AdmissionsPage() {
                         className="space-y-2"
                         onSubmit={(event) => {
                           event.preventDefault();
-                          void run(() =>
-                            admissionsApi
-                              .createAdmissionDocument(selectedId, {
-                                documentType,
-                                fileName,
-                              })
-                              .then(() => {
-                                setFileName("");
-                              }),
-                          );
+                          if (!file || !selectedId) return;
+                          void run(async () => {
+                            await admissionsApi.uploadDocument(
+                              selectedId,
+                              documentType,
+                              file,
+                            );
+                            setFile(undefined);
+                            setFileInputKey((value) => value + 1);
+                          });
                         }}
                       >
                         <Input
@@ -319,9 +321,11 @@ export default function AdmissionsPage() {
                         />
                         <Input
                           className="w-full rounded-md border border-slate-200 px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                          value={fileName}
-                          onChange={(event) => setFileName(event.target.value)}
-                          placeholder="File name or reference"
+                          key={fileInputKey}
+                          type="file"
+                          accept=".pdf,.png,.jpg,.jpeg"
+                          aria-label="Admission document file"
+                          onChange={(event) => setFile(event.target.files?.[0])}
                           required
                         />
                         <Button
@@ -329,7 +333,7 @@ export default function AdmissionsPage() {
                           disabled={busy}
                           type="submit"
                         >
-                          Record document
+                          Upload document
                         </Button>
                       </form>
                       <div className="mt-3 space-y-2">
@@ -344,6 +348,24 @@ export default function AdmissionsPage() {
                             <span className="block text-slate-500 dark:text-slate-400">
                               {document.fileName} · {document.status}
                             </span>
+                            {document.hasContent && (
+                              <Button
+                                className="button secondary compact"
+                                onClick={() =>
+                                  void run(async () =>
+                                    downloadFile(
+                                      await admissionsApi.downloadDocument(
+                                        selectedId,
+                                        document.publicId,
+                                      ),
+                                      document.fileName,
+                                    ),
+                                  )
+                                }
+                              >
+                                Download
+                              </Button>
+                            )}
                             {document.status === "Submitted" && (
                               <Button
                                 className="mt-1 font-semibold text-indigo-600 dark:text-indigo-300"

@@ -44,6 +44,19 @@ public sealed class AdmissionsController(AdmissionService service) : BaseApiCont
         return CreatedResponse(await service.CreateDocumentAsync(User, publicId, request, cancellationToken), "Admission document recorded.");
     }
 
+    [HttpPost("{publicId:guid}/files"), RequestSizeLimit(AdmissionService.MaxDocumentBytes + 65536)]
+    public async Task<IActionResult> Upload(Guid publicId, [FromForm] string documentType, IFormFile file, CancellationToken cancellationToken) =>
+        CreatedResponse(await service.UploadDocumentAsync(User, publicId, documentType, file, cancellationToken));
+
+    [HttpGet("{publicId:guid}/files/{filePublicId:guid}")]
+    public async Task<IActionResult> Download(Guid publicId, Guid filePublicId, CancellationToken cancellationToken)
+    {
+        var document = await service.DownloadDocumentAsync(User, publicId, filePublicId, cancellationToken);
+        Response.Headers.CacheControl = "private, no-store";
+        Response.Headers.XContentTypeOptions = "nosniff";
+        return File(document.Content, document.ContentType, document.FileName);
+    }
+
     [HttpPost("{publicId:guid}/documents/{documentPublicId:guid}/status")]
     [ProducesResponseType<ApiResponse<AdmissionDetailResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateDocument(Guid publicId, Guid documentPublicId, UpdateAdmissionDocumentRequest request, IValidator<UpdateAdmissionDocumentRequest> validator, CancellationToken cancellationToken)

@@ -2,7 +2,7 @@ using FluentValidation;
 
 namespace Tersivanta.Api.Features.Scholarships.Requests;
 
-public sealed record CreateScholarshipApplicationRequest(Guid StudentPublicId, Guid ScholarshipProgramPublicId, Guid AcademicTermPublicId, string? Notes);
+public sealed record CreateScholarshipApplicationRequest(Guid StudentPublicId, Guid ScholarshipProgramPublicId, Guid AcademicTermPublicId, string? Notes, bool IsRenewal = false);
 
 public sealed class CreateScholarshipApplicationRequestValidator : AbstractValidator<CreateScholarshipApplicationRequest>
 {
@@ -27,7 +27,7 @@ public sealed class DecideScholarshipApplicationRequestValidator : AbstractValid
             .WithMessage("Decision must be Approved or Rejected.");
         RuleFor(request => request.AwardAmount)
             .NotNull()
-            .GreaterThan(0)
+            .GreaterThan(0).PrecisionScale(14, 2, false)
             .When(request => request.Decision.Equals("Approved", StringComparison.OrdinalIgnoreCase));
         RuleFor(request => request.Reason).NotEmpty().When(request => request.Decision.Equals("Rejected", StringComparison.OrdinalIgnoreCase));
         RuleFor(request => request.Reason).MaximumLength(500);
@@ -51,5 +51,21 @@ public sealed class CreateScholarshipAllocationRequestValidator : AbstractValida
             .WithMessage("Allocation type must be Tuition or Stipend.");
         RuleFor(request => request.Reference).NotEmpty().MaximumLength(120);
         RuleFor(request => request.IdempotencyKey).NotEmpty().MaximumLength(120);
+    }
+}
+
+public sealed record SaveScholarshipPolicyRequest(Guid? ProgramPublicId, string Code, string Name, string Description, decimal MaximumAward,
+    bool AllowStacking, bool CoversTuition, bool CoversStipend, bool AllowRenewal, decimal? QualifyingGrade);
+
+public sealed class SaveScholarshipPolicyRequestValidator : AbstractValidator<SaveScholarshipPolicyRequest>
+{
+    public SaveScholarshipPolicyRequestValidator()
+    {
+        RuleFor(request => request.Code).NotEmpty().MaximumLength(24);
+        RuleFor(request => request.Name).NotEmpty().MaximumLength(160);
+        RuleFor(request => request.Description).MaximumLength(500);
+        RuleFor(request => request.MaximumAward).GreaterThan(0).PrecisionScale(14, 2, false);
+        RuleFor(request => request.QualifyingGrade).InclusiveBetween(0, 100);
+        RuleFor(request => request).Must(request => request.CoversTuition || request.CoversStipend).WithMessage("Select at least one covered benefit.");
     }
 }

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   Award,
@@ -7,7 +8,6 @@ import {
   BookOpen,
   Building2,
   CalendarDays,
-  ChevronDown,
   ClipboardList,
   FileText,
   GraduationCap,
@@ -18,9 +18,7 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
-  Search,
   Settings,
-  ShieldCheck,
   Sun,
   UserRound,
   Users,
@@ -31,7 +29,8 @@ import { useUiStore } from "@/stores/ui";
 import { authApi } from "@/features/auth/authApi";
 import { getAuthenticatedUser } from "@/shared/api/client";
 import { useNavigate } from "react-router-dom";
-import { Button, Input, Select } from "@/shared/components/FormControls";
+import { Button } from "@/shared/components/FormControls";
+import { canOpenWorkspace } from "@/app/workspaceAccess";
 
 const sections = [
   {
@@ -39,6 +38,7 @@ const sections = [
     items: [
       { label: "Dashboard", to: "/app", icon: LayoutDashboard },
       { label: "My portal", to: "/app/portal", icon: UserRound },
+      { label: "Notifications", to: "/app/notifications", icon: Bell },
     ],
   },
   {
@@ -74,9 +74,17 @@ export default function AppLayout() {
   const closeMobile = useUiStore((state) => state.closeMobile);
   const location = useLocation();
   const navigate = useNavigate();
-  const [search, setSearch] = useState("");
+  const client = useQueryClient();
   const user = getAuthenticatedUser();
-  const [term, setTerm] = useState("First Semester");
+  const home = canOpenWorkspace(user?.role, "/app") ? "/app" : "/app/portal";
+  const visibleSections = sections
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) =>
+        canOpenWorkspace(user?.role, item.to),
+      ),
+    }))
+    .filter((section) => section.items.length);
   const avatarText = (user?.displayName ?? "User")
     .split(" ")
     .map((part) => part[0])
@@ -98,6 +106,8 @@ export default function AppLayout() {
 
   async function logout() {
     await authApi.revokeRefreshSession();
+    await client.cancelQueries();
+    client.clear();
     navigate("/auth/login", { replace: true });
   }
 
@@ -113,7 +123,7 @@ export default function AppLayout() {
       >
         <div className="sidebar-brand">
           <NavLink
-            to="/app"
+            to={home}
             className="brand-mark template-brand"
             aria-label="Tersivanta dashboard"
           >
@@ -135,18 +145,17 @@ export default function AppLayout() {
             <X size={18} />
           </Button>
         </div>
-        {!ui.collapsed && (
+        {!ui.collapsed && user?.institutionName && (
           <div className="institution-switcher">
             <Building2 size={16} />
             <div>
               <small>Institution</small>
-              <strong>Northbridge University</strong>
+              <strong>{user.institutionName}</strong>
             </div>
-            <ChevronDown size={15} />
           </div>
         )}
         <nav className="side-nav" aria-label="Application navigation">
-          {sections.map((section) => (
+          {visibleSections.map((section) => (
             <div key={section.label} className="nav-section">
               <p className="nav-label">{!ui.collapsed && section.label}</p>
               {section.items.map((item) => {
@@ -214,46 +223,6 @@ export default function AppLayout() {
             <strong>{title}</strong>
           </div>
           <div className="topbar-actions">
-            <div className="academic-context">
-              <Button className="context-campus" title="Current institution">
-                <Building2 size={15} />
-                <span>Northbridge University</span>
-                <ChevronDown size={12} />
-              </Button>
-              <label className="context-term">
-                <CalendarDays size={15} />
-                <span>2026–2027</span>
-                <Select
-                  aria-label="Academic term"
-                  value={term}
-                  onChange={(event) => setTerm(event.target.value)}
-                >
-                  <option>First Semester</option>
-                  <option>Second Semester</option>
-                  <option>Midyear</option>
-                </Select>
-              </label>
-            </div>
-            <label className="global-search">
-              <Search size={16} />
-              <Input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search anything..."
-                aria-label="Search records"
-              />
-              <kbd>Ctrl K</kbd>
-            </label>
-            <Button className="icon-button" title="Security center">
-              <ShieldCheck size={18} />
-            </Button>
-            <Button
-              className="icon-button notification-button"
-              title="Notifications"
-            >
-              <Bell size={18} />
-              <i className="notification-dot" />
-            </Button>
             <div className="user-menu">
               <span className="avatar">
                 {(user?.displayName ?? "User")
@@ -267,7 +236,6 @@ export default function AppLayout() {
                 <strong>{user?.displayName ?? "Authenticated user"}</strong>
                 <small>{user?.role ?? "Workspace user"}</small>
               </div>
-              <ChevronDown size={15} />
             </div>
           </div>
         </header>

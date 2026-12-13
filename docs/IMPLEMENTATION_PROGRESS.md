@@ -45,3 +45,35 @@
 ## Remaining
 
 Added production startup CORS configuration requirements, a global API-envelope rate limiter, a configurable production identity email-delivery boundary, controller-level role allowlists and centralized authenticated-mutation audit coverage. Deployment-specific provider/database configuration remains deployment hardening work.
+
+## 2026-12-13 implementation-guide follow-up
+
+- Kept React and Vite as required by `AGENTS.md` and moved API contracts into `src/services/api.ts`.
+- Corrected the enrollment approval-to-confirmation path. Added transactional seat changes, a waitlist, cancellation, audited amendments, tuition estimates, and a printable Certificate of Registration.
+- Added PostgreSQL concurrency checks, conflict responses, serializable ledger writes, tuition schedules and assessment snapshots, installment schedules, printable payment acknowledgments, refunds, and reversals.
+- Added configurable institution, campus, college and department assignments, account and office scopes, assignment-based faculty grade access, and account-scoped student and applicant workflows.
+- Added applicant registration and verification, application submission, private document uploads and downloads, and a role-aware portal route.
+- Added real dashboard aggregates, student directory paging and filters, controlled transfers and subject crediting, curriculum versions and corequisites, academic policy, room capacity and laboratory configuration, and graduation subject and clearance checks.
+- Added printable registrar templates, workflow notifications in the app, versioned scholarship policies and renewals, filtered reporting with CSV and Excel downloads, and previewable CSV/Excel institutional imports with row errors and import history.
+- Added PostgreSQL workflow tests, including competing last-seat enrollment and payment requests. Workflow fixtures use disposable schemas on the dedicated test database.
+
+### Verification
+
+Frontend type checking, lint, formatting, production build, and all five
+frontend tests passed. The backend build and whitespace check passed. All
+seven API tests passed against the dedicated PostgreSQL test configuration,
+including the four new migrations and demo seeding. The browser smoke test
+passed sign-in, dashboard rendering, directory create dialog, search, CSV
+export, mobile width, Excel export, and rendering of enrollment and the
+notification inbox.
+
+### Open guide requirements
+
+- Access uses predefined roles with institution, campus, department, and clearance-office assignments. Configurable permission definitions and configurable approval paths still need implementation.
+- Finance still needs payment-provider checkout adapters, provider-side refund execution, cashier reconciliation workspaces, and deployment-specific settlement verification. Refund operations currently record refunds in the institutional ledger.
+- Scholarship policies support versioned caps, covered benefits, a configurable grade threshold, and renewal checks. Full subsidy disbursement and reconciliation remain open.
+- The admissions portal has online applications and document intake. Program quotas, applicant ranking, detailed Philippine addresses and education history, and a configurable admissions calendar remain open.
+- Additional student profile details, hold and leave processing, cross-enrollment, subject withdrawal and academic exceptions remain open. Faculty advising, availability planning, assignment-based teaching calendars, and grade components also remain open.
+- The graduation workspace supports configurable passing grades, unit requirements, and a single honors threshold. Graduation batches, degree-specific honors classifications, and signed graduate records remain open.
+- More occupational, academic performance, and government-format reports are needed. Official CHED formats and institution-approved registrar templates and signatories require institution validation.
+- Workflow updates appear in the in-app inbox. Email for workflow events, private-document retention and deletion policies, expanded responsive and accessibility verification, and the complete §36 test matrix remain open.

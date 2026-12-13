@@ -15,6 +15,8 @@ public sealed class UpdateUserAccessRequestValidator : AbstractValidator<UpdateU
         "accounting",
         "scholarship_officer",
         "student_services",
+        "student",
+        "applicant",
     ];
 
     public UpdateUserAccessRequestValidator()
@@ -37,3 +39,12 @@ public sealed class ProvisionUsersRequestValidator : AbstractValidator<Provision
 }
 
 public sealed record UpdateMfaPolicyRequest(bool Required);
+
+public sealed record UpdateUserScopeRequest(Guid? CampusPublicId, Guid? DepartmentPublicId, string? ClearanceOffice);
+
+public sealed class UpdateUserScopeRequestValidator : AbstractValidator<UpdateUserScopeRequest>
+{
+    public UpdateUserScopeRequestValidator() => RuleFor(request => request.ClearanceOffice).MaximumLength(80);
+}
+
+public sealed record UpdatePortalPolicyRequest(bool AllowApplicantRegistration, bool AllowSelfEnrollment);
